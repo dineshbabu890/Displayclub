@@ -139,13 +139,13 @@ class MainActivity : ComponentActivity() {
                                     ) {
                                         Icon(
                                             Icons.Rounded.PowerSettingsNew,
-                                            contentDescription = "Reset to Stock",
+                                            contentDescription = "Clear DisplayClub Matrix",
                                             tint = AmoledColors.Danger,
                                             modifier = Modifier.size(13.dp)
                                         )
                                         Spacer(Modifier.size(4.dp))
                                         Text(
-                                            "Stock",
+                                            "Bypass",
                                             style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.Danger)
                                         )
                                     }

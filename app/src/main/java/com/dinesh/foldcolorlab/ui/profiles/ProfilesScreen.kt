@@ -186,7 +186,7 @@ fun ProfilesScreen(
                     modifier = Modifier.fillMaxWidth().height(34.dp)
                 ) {
                     Text(
-                        "Reset Samsung Baseline (Vivid + Step 0 + RGB 0/0/0)",
+                        "Restore Captured Samsung Display Settings",
                         style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.TextSecondary)
                     )
                 }

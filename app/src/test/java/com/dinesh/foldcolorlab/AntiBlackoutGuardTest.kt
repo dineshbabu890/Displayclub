@@ -37,6 +37,20 @@ class AntiBlackoutGuardTest {
         assertTrue(overrideRes is AntiBlackoutGuard.ValidationResult.RequiresConfirmation)
     }
 
+
+    @Test
+    fun lowLuminanceFallbackIsVerifiedBeforeItIsReturned() {
+        val dark = ColorMatrixEngine.rgbGainMatrix(0.10f, 0.10f, 0.10f)
+        val result = AntiBlackoutGuard.evaluate(dark, ColorCalibrationParams())
+        assertTrue(result is AntiBlackoutGuard.ValidationResult.Rejected)
+        val fallback = (result as AntiBlackoutGuard.ValidationResult.Rejected).clampedFallback
+        val (r, g, b) = fallback.transformRgb(1f, 1f, 1f)
+        assertTrue(r >= AntiBlackoutGuard.MIN_SAFE_LUMINANCE)
+        assertTrue(g >= AntiBlackoutGuard.MIN_SAFE_LUMINANCE)
+        assertTrue(b >= AntiBlackoutGuard.MIN_SAFE_LUMINANCE)
+        assertTrue(AntiBlackoutGuard.analyzeClipping(fallback).isClean)
+    }
+
     @Test
     fun requiresConfirmationForRawMatrix() {
         val params = ColorCalibrationParams(
@@ -51,7 +65,7 @@ class AntiBlackoutGuardTest {
     fun requiresConfirmationForStrongCrosstalk() {
         val params = ColorCalibrationParams(rFromG = 0.45f)
         val mat = ColorMatrixEngine.compose(params)
-        val res = AntiBlackoutGuard.evaluate(mat, params)
+        val res = AntiBlackoutGuard.evaluate(mat, params, expertOverride = true)
         assertTrue(res is AntiBlackoutGuard.ValidationResult.RequiresConfirmation)
     }
 
@@ -77,6 +91,57 @@ class AntiBlackoutGuardTest {
         assertEquals(0.1f, m34[9], 1e-6f)
         assertEquals(0.2f, m34[10], 1e-6f)
         assertEquals(0.3f, m34[11], 1e-6f)
+    }
+
+    @Test
+    fun moderateClippingRequiresConfirmationDuringEvaluation() {
+        val params = ColorCalibrationParams(saturation = 1.12f, contrast = 1.00f)
+        val matrix = ColorMatrixEngine.compose(params)
+        val result = AntiBlackoutGuard.evaluate(matrix, params, expertOverride = false)
+        assertTrue("Material clipping must enter confirmation flow", result is AntiBlackoutGuard.ValidationResult.RequiresConfirmation)
+    }
+
+    @Test
+    fun expertOverrideDoesNotSkipModerateClippingConfirmation() {
+        val params = ColorCalibrationParams(saturation = 1.12f, contrast = 1.00f)
+        val matrix = ColorMatrixEngine.compose(params)
+        val result = AntiBlackoutGuard.evaluate(matrix, params, expertOverride = true)
+        assertTrue("Expert Override must not silently bypass material clipping confirmation", result is AntiBlackoutGuard.ValidationResult.RequiresConfirmation)
+    }
+
+    @Test
+    fun severeClippingIsRejectedWithoutExpertOverride() {
+        val params = ColorCalibrationParams(saturation = 1.35f, contrast = 1.05f)
+        val matrix = ColorMatrixEngine.compose(params)
+        val result = AntiBlackoutGuard.evaluate(matrix, params, expertOverride = false)
+        assertTrue("Severe gamut excursions must be rejected", result is AntiBlackoutGuard.ValidationResult.Rejected)
+    }
+
+
+    @Test
+    fun expertOverrideStillRequiresTimedConfirmationForSevereClipping() {
+        val params = ColorCalibrationParams(saturation = 1.35f, contrast = 1.05f)
+        val matrix = ColorMatrixEngine.compose(params)
+        val result = AntiBlackoutGuard.evaluate(matrix, params, expertOverride = true)
+        assertTrue("Expert Override must not silently auto-apply severe clipping", result is AntiBlackoutGuard.ValidationResult.RequiresConfirmation)
+    }
+
+    @Test
+    fun naturalVividStarterDoesNotRequireExtremeConfirmation() {
+        val profile = com.dinesh.foldcolorlab.data.StarterPresets.createAll()
+            .first { it.id == com.dinesh.foldcolorlab.data.StarterPresets.ID_NATURAL_VIVID }
+        val matrix = ColorMatrixEngine.compose(profile.params)
+        val result = AntiBlackoutGuard.evaluate(matrix, profile.params, expertOverride = false)
+        assertTrue("The restrained +4% starter should apply without an extreme warning", result is AntiBlackoutGuard.ValidationResult.Safe)
+    }
+
+    @Test
+    fun clippingAnalyserIncludesBlackCornerOffsets() {
+        val offset = ColorMatrixEngine.offsetMatrix(0.02f, 0f, 0f)
+        val report = AntiBlackoutGuard.analyzeClipping(offset)
+        assertTrue("Positive black offset should set hasBlackLevelShift", report.hasBlackLevelShift)
+        assertEquals(0.02f, report.blackLevelShift, 1e-5f)
+        assertTrue("Positive black offset should also be reported as highlight excursion", report.hasHighlightClipping)
     }
 
     @Test

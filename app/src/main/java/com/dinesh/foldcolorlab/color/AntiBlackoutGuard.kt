@@ -11,6 +11,8 @@ object AntiBlackoutGuard {
     const val MIN_SAFE_LUMINANCE = 0.20f
     const val EXTREME_LUMINANCE_THRESHOLD = 0.45f
     const val EXTREME_MIXER_THRESHOLD = 0.35f
+    const val CLIPPING_CONFIRMATION_THRESHOLD = 0.05f
+    const val SEVERE_GAMUT_EXCURSION_THRESHOLD = 0.15f
     const val REVERT_COUNTDOWN_SECONDS = 10
 
     sealed class ValidationResult {
@@ -58,14 +60,45 @@ object AntiBlackoutGuard {
                 outG < MIN_SAFE_LUMINANCE ||
                 outB < MIN_SAFE_LUMINANCE
             ) {
-                val safeMatrix = clampToSafeFloor(matrix)
+                val safeMatrix = createVerifiedSafeFallback(matrix)
                 return ValidationResult.Rejected(
                     reason = "Channel luminance below safe floor (< 0.20): " +
                         "R=${fmt(outR)} G=${fmt(outG)} B=${fmt(outB)} Y=${fmt(whiteLum)}. " +
-                        "Enable Expert Override to force.",
+                        "A verified safe fallback is used; enable Expert Override only when intentional.",
                     clampedFallback = safeMatrix
                 )
             }
+        }
+
+        // Gamut clipping is part of the safety decision, not merely a UI diagnostic.
+        // A user can still preview a clipped transform, but it must use the same
+        // confirmation/revert path as other extreme transformations.
+        val clipping = analyzeClipping(matrix)
+        if (clipping.isSevere) {
+            val reason = "Severe colour-gamut excursion detected " +
+                "(overflow=${fmt(clipping.maxOverflow)}, underflow=${fmt(clipping.maxUnderflow)}, " +
+                "black shift=${fmt(clipping.blackLevelShift)})."
+            if (!expertOverride) {
+                return ValidationResult.Rejected(
+                    reason = "$reason Matrix was not applied. Reduce the adjustment or enable Expert Override.",
+                    clampedFallback = ColorMatrix4x4.IDENTITY
+                )
+            }
+            return ValidationResult.RequiresConfirmation(
+                matrix = matrix,
+                whiteLuminance = whiteLum,
+                reason = "$reason Expert Override is enabled; confirm within the safety countdown to keep it."
+            )
+        }
+        if (clipping.requiresConfirmation) {
+            val clippingReason = buildString {
+                append("Colour gamut / black-floor excursion detected")
+                if (clipping.hasHighlightClipping) append(" (highlights exceed 1.0)")
+                if (clipping.hasShadowClipping) append(" (negative channel output)")
+                if (clipping.hasBlackLevelShift) append(" (black is shifted away from zero)")
+                append(". Confirm only if this look is intentional.")
+            }
+            return ValidationResult.RequiresConfirmation(matrix, whiteLum, clippingReason)
         }
 
         val extremeReason = detectExtremeReason(params, matrix, whiteLum)
@@ -112,6 +145,21 @@ object AntiBlackoutGuard {
         return null
     }
 
+    /** Clamp a dark transform, then verify the result; use identity if clamping
+     * would introduce out-of-gamut values or a shifted black floor. */
+    private fun createVerifiedSafeFallback(matrix: ColorMatrix4x4): ColorMatrix4x4 {
+        val candidate = clampToSafeFloor(matrix)
+        val (r, g, b) = candidate.transformRgb(1f, 1f, 1f)
+        val candidateClip = analyzeClipping(candidate)
+        val channelsAboveFloor = r >= MIN_SAFE_LUMINANCE &&
+            g >= MIN_SAFE_LUMINANCE && b >= MIN_SAFE_LUMINANCE
+        return if (candidate.isFinite() && channelsAboveFloor && candidateClip.isClean) {
+            candidate
+        } else {
+            ColorMatrix4x4.IDENTITY
+        }
+    }
+
     fun clampToSafeFloor(matrix: ColorMatrix4x4): ColorMatrix4x4 {
         val out = matrix.m.copyOf()
         for (i in out.indices) {
@@ -132,17 +180,34 @@ object AntiBlackoutGuard {
         val maxChannelOutput: Float,
         val minChannelOutput: Float,
         val hasHighlightClipping: Boolean,
-        val hasShadowClipping: Boolean
+        val hasShadowClipping: Boolean,
+        val maxOverflow: Float = (maxChannelOutput - 1f).coerceAtLeast(0f),
+        val maxUnderflow: Float = (-minChannelOutput).coerceAtLeast(0f),
+        val blackLevelShift: Float = 0f
     ) {
-        val isClean: Boolean get() = !hasHighlightClipping && !hasShadowClipping
+        val hasBlackLevelShift: Boolean
+            get() = blackLevelShift > 0.01f
+        val isClean: Boolean
+            get() = !hasHighlightClipping && !hasShadowClipping && !hasBlackLevelShift
+        val requiresConfirmation: Boolean
+            get() = maxOverflow >= CLIPPING_CONFIRMATION_THRESHOLD ||
+                maxUnderflow >= CLIPPING_CONFIRMATION_THRESHOLD ||
+                blackLevelShift >= CLIPPING_CONFIRMATION_THRESHOLD
+        val isSevere: Boolean
+            get() = maxOverflow >= SEVERE_GAMUT_EXCURSION_THRESHOLD ||
+                maxUnderflow >= SEVERE_GAMUT_EXCURSION_THRESHOLD ||
+                blackLevelShift >= SEVERE_GAMUT_EXCURSION_THRESHOLD
     }
 
     /**
-     * Checks white and the 6 RGB/CMY unit cube corners for gamut / highlight clipping
-     * (> 1.0) or negative out-of-gamut underflow (< 0.0).
+     * Checks all 8 vertices of the RGB unit cube (black, white, RGB and CMY)
+     * for gamut / highlight clipping (> 1.0), negative underflow (< 0.0),
+     * and non-zero black output. For an affine matrix, channel extrema occur
+     * at the vertices of the input cube.
      */
     fun analyzeClipping(matrix: ColorMatrix4x4, tolerance: Float = 0.01f): ClippingReport {
         val testPoints = listOf(
+            Triple(0f, 0f, 0f), // include black to catch positive/negative offsets
             Triple(1f, 1f, 1f),
             Triple(1f, 0f, 0f),
             Triple(0f, 1f, 0f),
@@ -151,18 +216,25 @@ object AntiBlackoutGuard {
             Triple(1f, 0f, 1f),
             Triple(1f, 1f, 0f)
         )
-        var maxOut = 0f
-        var minOut = 1f
+        var maxOut = Float.NEGATIVE_INFINITY
+        var minOut = Float.POSITIVE_INFINITY
+        val black = matrix.transformRgb(0f, 0f, 0f)
         for ((r, g, b) in testPoints) {
             val (nr, ng, nb) = matrix.transformRgb(r, g, b)
             maxOut = maxOf(maxOut, nr, ng, nb)
             minOut = minOf(minOut, nr, ng, nb)
         }
+        val blackShift = maxOf(kotlin.math.abs(black.first), kotlin.math.abs(black.second), kotlin.math.abs(black.third))
+        val overflow = (maxOut - 1f).coerceAtLeast(0f)
+        val underflow = (-minOut).coerceAtLeast(0f)
         return ClippingReport(
             maxChannelOutput = maxOut,
             minChannelOutput = minOut,
-            hasHighlightClipping = maxOut > 1f + tolerance,
-            hasShadowClipping = minOut < -tolerance
+            hasHighlightClipping = overflow > tolerance,
+            hasShadowClipping = underflow > tolerance,
+            maxOverflow = overflow,
+            maxUnderflow = underflow,
+            blackLevelShift = blackShift
         )
     }
 

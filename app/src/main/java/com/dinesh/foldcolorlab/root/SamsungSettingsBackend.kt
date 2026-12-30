@@ -1,5 +1,7 @@
 package com.dinesh.foldcolorlab.root
 
+import com.dinesh.foldcolorlab.data.SamsungSettingsSnapshot
+
 /**
  * Secondary backend for Samsung One UI 9 display system keys.
  * Verified on SM-F971B: primary vividness key is `vividness_intensity` (fallback probes
@@ -17,6 +19,14 @@ data class SamsungDisplaySettings(
     val extraDimActive: Int? = null,
     val extraDimLevel: Int? = null
 )
+
+data class SamsungBaselineRestoreResult(
+    val attempted: Int,
+    val succeeded: Int
+) {
+    val failed: Int get() = attempted - succeeded
+    val complete: Boolean get() = attempted > 0 && failed == 0
+}
 
 class SamsungSettingsBackend(private val rootController: RootController) {
 
@@ -43,14 +53,58 @@ class SamsungSettingsBackend(private val rootController: RootController) {
         )
     }
 
+    suspend fun captureBaseline(): SamsungSettingsSnapshot {
+        val current = readCurrent()
+        return SamsungSettingsSnapshot(
+            screenMode = current.screenMode,
+            screenModeAutomatic = current.screenModeAutomatic,
+            vividnessIntensity = current.vividnessIntensity,
+            vividnessKeyUsed = current.vividnessKeyUsed,
+            tempCustom = current.tempCustom,
+            tempRed = current.tempRed,
+            tempGreen = current.tempGreen,
+            tempBlue = current.tempBlue,
+            extraDimActive = current.extraDimActive,
+            extraDimLevel = current.extraDimLevel
+        )
+    }
+
+    /** Restore only values that were actually readable when the baseline was captured. */
+    suspend fun restoreBaseline(snapshot: SamsungSettingsSnapshot): SamsungBaselineRestoreResult {
+        val results = mutableListOf<Boolean>()
+        snapshot.screenMode?.let { results += putSetting("system", "screen_mode_setting", it.toString()) }
+        snapshot.screenModeAutomatic?.let { results += putSetting("system", "screen_mode_automatic_setting", it.toString()) }
+        snapshot.vividnessIntensity?.let { results += setVividness(it, snapshot.vividnessKeyUsed) }
+
+        // Restore channel values first, then restore whether Samsung's custom WB mode
+        // was enabled. Applying the mode flag last avoids leaving it enabled just
+        // because the app wrote channel values during restoration.
+        snapshot.tempRed?.let { results += putSetting("system", "sec_display_temperature_red", it.toString()) }
+        snapshot.tempGreen?.let { results += putSetting("system", "sec_display_temperature_green", it.toString()) }
+        snapshot.tempBlue?.let { results += putSetting("system", "sec_display_temperature_blue", it.toString()) }
+        snapshot.tempCustom?.let { results += putSetting("system", "sec_display_temperature_custom", it.toString()) }
+        snapshot.extraDimActive?.let { results += putSetting("secure", "reduce_bright_colors_activated", it.toString()) }
+        snapshot.extraDimLevel?.let { results += putSetting("secure", "reduce_bright_colors_level", it.toString()) }
+        return SamsungBaselineRestoreResult(
+            attempted = results.size,
+            succeeded = results.count { it }
+        )
+    }
+
     suspend fun setScreenMode(mode: Int): Boolean {
         val clamped = mode.coerceIn(0, 4)
         return putSetting("system", "screen_mode_setting", clamped.toString())
     }
 
     suspend fun setVividness(value: Int, keyName: String = "vividness_intensity"): Boolean {
+        // The key may be restored from a persisted baseline; only permit Samsung
+        // keys explicitly probed by this backend before interpolating into a root cmd.
+        val safeKey = when (keyName) {
+            "vividness_intensity", "sec_display_vividness" -> keyName
+            else -> return false
+        }
         val clamped = value.coerceIn(0, 2)
-        return putSetting("system", keyName, clamped.toString())
+        return putSetting("system", safeKey, clamped.toString())
     }
 
     suspend fun setWhiteBalanceRgb(red: Int, green: Int, blue: Int): Boolean {

@@ -26,9 +26,12 @@ import com.dinesh.foldcolorlab.color.ColorMatrixEngine
 import com.dinesh.foldcolorlab.data.PanelTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Lightweight opt-in foreground service listening to DisplayManager.DisplayListener,
@@ -41,6 +44,9 @@ class DisplayProfileMonitorService : Service() {
     private lateinit var displayManager: DisplayManager
     private lateinit var app: FoldColorLabApp
     private var lastAppliedPanel: PanelTarget? = null
+    private var applyJob: Job? = null
+    private var applyGeneration: Long = 0L
+    private val applyMutex = Mutex()
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = applyForCurrentPanel("display_added")
@@ -94,10 +100,13 @@ class DisplayProfileMonitorService : Service() {
 
     private fun applyForCurrentPanel(reason: String) {
         val info = FoldPanelClassifier.classifyActivePanel(this)
-        if (reason == "display_changed" && lastAppliedPanel == info.panelType) return
-        lastAppliedPanel = info.panelType
+        if (reason == "display_changed" && lastAppliedPanel == info.panelType && applyJob?.isActive != true) return
 
-        scope.launch {
+        // Serialize SurfaceFlinger and Samsung settings writes. Generation checks
+        // ensure a delayed callback for an older panel cannot win after a fold change.
+        val generation = ++applyGeneration
+        applyJob?.cancel()
+        applyJob = scope.launch {
             val prefs = app.repository.loadPreferences()
             if (!prefs.autoSwitchEnabled) return@launch
             val profiles = app.repository.loadProfiles()
@@ -106,24 +115,86 @@ class DisplayProfileMonitorService : Service() {
                 info.panelType == PanelTarget.COVER -> prefs.coverProfileId
                 else -> prefs.innerProfileId
             }
-            val profile = profiles.firstOrNull { it.id == targetId } ?: return@launch
+            val profile = profiles.firstOrNull { it.id == targetId }
+            val status = applyMutex.withLock {
+                if (generation != applyGeneration) return@withLock "Superseded by a newer panel event"
 
-            app.rootController.checkAndBindRoot()
-            if (profile.params.isStockBypass) {
-                app.rootController.clearMatrix(prefs.useShellFallback)
-            } else {
-                val matrix = ColorMatrixEngine.compose(profile.params)
-                val check = AntiBlackoutGuard.evaluate(matrix, profile.params, prefs.expertOverride)
-                if (check is AntiBlackoutGuard.ValidationResult.Safe) {
-                    app.rootController.applyMatrix(check.matrix, prefs.payloadMode, prefs.useShellFallback)
+                app.rootController.checkAndBindRoot()
+                if (generation != applyGeneration) return@withLock "Superseded by a newer panel event"
+
+                if (profile == null) {
+                    val cleared = app.rootController.clearMatrix(prefs.useShellFallback)
+                    lastAppliedPanel = info.panelType
+                    return@withLock if (cleared) {
+                        "${info.panelType.label} · no assigned profile; matrix bypassed"
+                    } else {
+                        "${info.panelType.label} · no profile; matrix clear failed (check root)"
+                    }
                 }
+
+                var profileAccepted = true
+                var safetyNote: String? = null
+                val matrixApplied = if (profile.params.isStockBypass) {
+                    app.rootController.clearMatrix(prefs.useShellFallback)
+                } else {
+                    val matrix = ColorMatrixEngine.compose(profile.params)
+                    when (val validation = AntiBlackoutGuard.evaluate(matrix, profile.params, prefs.expertOverride)) {
+                        is AntiBlackoutGuard.ValidationResult.Safe -> {
+                            val installed = app.rootController.applyMatrix(validation.matrix, prefs.payloadMode, prefs.useShellFallback)
+                            if (!installed) app.rootController.clearMatrix(prefs.useShellFallback)
+                            installed
+                        }
+                        is AntiBlackoutGuard.ValidationResult.RequiresConfirmation -> {
+                            // Never silently auto-confirm a profile that would require
+                            // an interactive 10-second safety confirmation.
+                            profileAccepted = false
+                            safetyNote = validation.reason
+                            app.rootController.clearMatrix(prefs.useShellFallback)
+                        }
+                        is AntiBlackoutGuard.ValidationResult.Rejected -> {
+                            profileAccepted = false
+                            safetyNote = validation.reason
+                            val fallback = validation.clampedFallback
+                            if (fallback == com.dinesh.foldcolorlab.color.ColorMatrix4x4.IDENTITY) {
+                                app.rootController.clearMatrix(prefs.useShellFallback)
+                            } else {
+                                val installed = app.rootController.applyMatrix(fallback, prefs.payloadMode, prefs.useShellFallback)
+                                if (!installed) app.rootController.clearMatrix(prefs.useShellFallback) else true
+                            }
+                        }
+                    }
+                }
+
+                if (generation != applyGeneration) return@withLock "Superseded by a newer panel event"
+
+                if (matrixApplied && profileAccepted && profile.recommendedVividness != null && prefs.autoApplyVividness) {
+                    var effectivePrefs = prefs
+                    if (effectivePrefs.samsungBaseline == null) {
+                        val baseline = app.samsungBackend.captureBaseline()
+                        if (baseline.hasReadableValues) {
+                            effectivePrefs = effectivePrefs.copy(samsungBaseline = baseline)
+                            app.repository.savePreferences(effectivePrefs)
+                        }
+                    }
+                    if (generation == applyGeneration) {
+                        val settings = app.samsungBackend.readCurrent()
+                        app.samsungBackend.setVividness(
+                            profile.recommendedVividness,
+                            effectivePrefs.samsungBaseline?.vividnessKeyUsed ?: settings.vividnessKeyUsed
+                        )
+                    }
+                }
+
+                lastAppliedPanel = info.panelType
+                val suffix = when {
+                    safetyNote != null -> "profile skipped · ${safetyNote}"
+                    !matrixApplied -> "root apply failed"
+                    profile.params.isStockBypass -> "stock matrix bypass"
+                    else -> profile.name
+                }
+                "${info.panelType.label} · $suffix"
             }
-            val recVivid = profile.recommendedVividness
-            if (recVivid != null && prefs.autoApplyVividness) {
-                val settings = app.samsungBackend.readCurrent()
-                app.samsungBackend.setVividness(recVivid, settings.vividnessKeyUsed)
-            }
-            updateNotification("${info.panelType.label} · ${profile.name}")
+            if (generation == applyGeneration) updateNotification(status)
         }
     }
 
@@ -162,7 +233,7 @@ class DisplayProfileMonitorService : Service() {
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setSilent(true)
-            .addAction(0, "Reset to Stock", panicIntent)
+            .addAction(0, "Clear DisplayClub Matrix", panicIntent)
             .build()
     }
 

@@ -100,11 +100,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun observeLiveMatrixUpdates() {
         viewModelScope.launch {
             liveMatrixFlow.collect { (matrix, params) ->
-                val prefs = _uiState.value.prefs
-                if (params.isStockBypass) {
+                val state = _uiState.value
+                // Ignore any buffered update superseded by a newer slider/profile/reset
+                // action, and never reapply while hold-to-bypass is active.
+                if (params != state.currentParams || state.isHoldBypassActive) return@collect
+                if (state.rootState == RootState.INACTIVE || state.rootState == RootState.CHECKING) {
+                    return@collect
+                }
+                val prefs = state.prefs
+                val applied = if (params.isStockBypass) {
                     app.rootController.clearMatrix(prefs.useShellFallback)
                 } else {
                     app.rootController.applyMatrix(matrix, prefs.payloadMode, prefs.useShellFallback)
+                }
+                if (!applied) {
+                    val cleared = app.rootController.clearMatrix(prefs.useShellFallback)
+                    _uiState.update { current ->
+                        current.copy(
+                            safetyBanner = if (cleared) {
+                                "Display matrix apply failed; previous matrix was cleared. Check root permission and recheck root."
+                            } else {
+                                "Display matrix apply and fallback clear both failed. Check root permission immediately."
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -113,10 +132,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun loadInitialState() {
         viewModelScope.launch {
             val profiles = app.repository.loadProfiles()
-            val prefs = app.repository.loadPreferences()
+            val storedPrefs = app.repository.loadPreferences()
             val panel = FoldPanelClassifier.classifyActivePanel(app)
+            val validIds = profiles.mapTo(mutableSetOf()) { it.id }
+            val fallbackId = StarterPresets.ID_STOCK_BYPASS.takeIf { it in validIds }
+                ?: profiles.firstOrNull()?.id
+                ?: StarterPresets.ID_STOCK_BYPASS
+            // A deleted/missing profile ID must not leave startup and the background
+            // monitor disagreeing about which profile is active.
+            val prefs = storedPrefs.copy(
+                activeProfileId = storedPrefs.activeProfileId.takeIf { it in validIds } ?: fallbackId,
+                coverProfileId = storedPrefs.coverProfileId.takeIf { it in validIds } ?: fallbackId,
+                innerProfileId = storedPrefs.innerProfileId.takeIf { it in validIds } ?: fallbackId
+            )
+            if (prefs != storedPrefs) app.repository.savePreferences(prefs)
             val profileId = resolveProfileId(prefs, panel.panelType)
-            val active = profiles.firstOrNull { it.id == profileId } ?: profiles.firstOrNull()
+            val active = profiles.firstOrNull { it.id == profileId }
             val params = active?.params ?: ColorCalibrationParams(isStockBypass = true)
             val matrix = ColorMatrixEngine.compose(params)
             val lum = computeWhiteLuminance(matrix)
@@ -133,7 +164,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             app.rootController.checkAndBindRoot()
-            if (prefs.autoSwitchEnabled) {
+
+            // Capture the first readable Samsung state before FoldColorLab changes
+            // any Samsung-managed display settings. This is a saved baseline, not a
+            // claim that the values are factory defaults.
+            var effectivePrefs = prefs
+            if (effectivePrefs.samsungBaseline == null) {
+                val baseline = app.samsungBackend.captureBaseline()
+                if (baseline.hasReadableValues) {
+                    effectivePrefs = effectivePrefs.copy(samsungBaseline = baseline)
+                    app.repository.savePreferences(effectivePrefs)
+                    _uiState.update { it.copy(prefs = effectivePrefs) }
+                }
+            }
+
+            // A failed/unsafe startup application must not leave a stale matrix from
+            // a previous process session active. Unsafe startup profiles are bypassed.
+            val applied = applyParamsToRoot(params, effectivePrefs)
+            if (applied && active != null) {
+                applyRecommendedVividness(active, effectivePrefs)
+            }
+            if (effectivePrefs.autoSwitchEnabled) {
                 DisplayProfileMonitorService.start(app)
             }
             refreshSamsungSettings()
@@ -148,7 +199,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!_uiState.value.prefs.linkedPanels) {
                 val targetId = resolveProfileId(_uiState.value.prefs, newPanel.panelType)
                 _uiState.value.profiles.firstOrNull { it.id == targetId }?.let { profile ->
-                    applyParamsLocallyAndLive(profile.params, forceSafeCheck = true)
+                    applyParamsLocallyAndLive(profile.params)
+                    if (_uiState.value.revertDialog == null && _uiState.value.safetyBanner == null) {
+                        viewModelScope.launch { applyRecommendedVividness(profile) }
+                    }
                 }
             }
         }
@@ -163,20 +217,136 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun recheckRoot() {
         viewModelScope.launch {
             app.rootController.checkAndBindRoot()
+            val prefs = _uiState.value.prefs
+            val applied = applyParamsToRoot(_uiState.value.currentParams, prefs)
+            if (applied) {
+                currentSelectedProfile()?.let { applyRecommendedVividness(it, prefs) }
+            }
             refreshSamsungSettings()
             val state = app.rootController.rootState.value
             val msg = when (state) {
-                RootState.ACTIVE_BINDER -> "Root active (Binder RootService)"
-                RootState.ACTIVE_SHELL_ONLY -> "Root active (shell fallback ready)"
-                else -> "Temp root still inactive"
+                RootState.ACTIVE_BINDER -> if (applied) "Root active · current profile reapplied" else "Root active · profile requires attention"
+                RootState.ACTIVE_SHELL_ONLY -> if (applied) "Root active (shell) · current profile reapplied" else "Root active (shell) · profile requires attention"
+                else -> "Root inactive · display matrix not changed"
             }
             toast(msg)
         }
     }
 
+    /** Applies the current state only after safety validation; unsafe startup/recheck
+     * profiles clear the old global matrix so the display cannot retain stale output. */
+    private suspend fun applyParamsToRoot(
+        params: ColorCalibrationParams,
+        prefs: AppPreferences
+    ): Boolean {
+        val currentRoot = app.rootController.rootState.value
+        if (currentRoot == RootState.INACTIVE || currentRoot == RootState.CHECKING) {
+            return false
+        }
+        if (params.isStockBypass) {
+            val cleared = app.rootController.clearMatrix(prefs.useShellFallback)
+            _uiState.update {
+                it.copy(
+                    currentMatrix = ColorMatrix4x4.IDENTITY,
+                    whiteLuminance = 1f,
+                    clippingReport = AntiBlackoutGuard.analyzeClipping(ColorMatrix4x4.IDENTITY),
+                    safetyBanner = if (cleared) null else "Could not clear the display matrix. Check root access."
+                )
+            }
+            return cleared
+        }
+
+        val matrix = ColorMatrixEngine.compose(params)
+        val validation = AntiBlackoutGuard.evaluate(matrix, params, prefs.expertOverride)
+        val requestedClipping = AntiBlackoutGuard.analyzeClipping(matrix)
+        _uiState.update { it.copy(clippingReport = requestedClipping) }
+        val applied = when (validation) {
+            is AntiBlackoutGuard.ValidationResult.Safe -> {
+                val safeApply = app.rootController.applyMatrix(validation.matrix, prefs.payloadMode, prefs.useShellFallback)
+                if (safeApply) {
+                    _uiState.update {
+                        it.copy(
+                            currentMatrix = validation.matrix,
+                            whiteLuminance = validation.whiteLuminance,
+                            safetyBanner = null
+                        )
+                    }
+                } else {
+                    val cleared = app.rootController.clearMatrix(prefs.useShellFallback)
+                    _uiState.update {
+                        it.copy(
+                            currentMatrix = ColorMatrix4x4.IDENTITY,
+                            whiteLuminance = 1f,
+                            safetyBanner = if (cleared) {
+                                "Profile validated but could not be applied; previous matrix was cleared. Check root access."
+                            } else {
+                                "Profile apply and fallback clear both failed. Check root access immediately."
+                            }
+                        )
+                    }
+                }
+                safeApply
+            }
+            is AntiBlackoutGuard.ValidationResult.RequiresConfirmation -> {
+                val cleared = app.rootController.clearMatrix(prefs.useShellFallback)
+                _uiState.update {
+                    it.copy(
+                        currentMatrix = ColorMatrix4x4.IDENTITY,
+                        whiteLuminance = 1f,
+                        safetyBanner = if (cleared) {
+                            "Profile not auto-applied: ${validation.reason} Previous matrix was cleared."
+                        } else {
+                            "Profile not auto-applied: ${validation.reason} Could not clear previous matrix; check root access."
+                        }
+                    )
+                }
+                false
+            }
+            is AntiBlackoutGuard.ValidationResult.Rejected -> {
+                val fallback = validation.clampedFallback
+                val fallbackApplied = if (fallback == ColorMatrix4x4.IDENTITY) {
+                    app.rootController.clearMatrix(prefs.useShellFallback)
+                } else {
+                    val installed = app.rootController.applyMatrix(fallback, prefs.payloadMode, prefs.useShellFallback)
+                    if (!installed) app.rootController.clearMatrix(prefs.useShellFallback) else true
+                }
+                val effectiveFallback = if (fallbackApplied) fallback else ColorMatrix4x4.IDENTITY
+                _uiState.update { state ->
+                    state.copy(
+                        currentMatrix = effectiveFallback,
+                        whiteLuminance = computeWhiteLuminance(effectiveFallback),
+                        safetyBanner = if (fallbackApplied) {
+                            "Profile rejected; safe fallback used: ${validation.reason}"
+                        } else {
+                            "Profile rejected and safe fallback could not be applied. Check root access. ${validation.reason}"
+                        }
+                    )
+                }
+                false
+            }
+        }
+        return applied
+    }
+
+    private fun currentSelectedProfile(): ColorProfile? {
+        val state = _uiState.value
+        val id = resolveProfileId(state.prefs, state.activePanel.panelType)
+        return state.profiles.firstOrNull { it.id == id }
+    }
+
+    private suspend fun applyRecommendedVividness(profile: ColorProfile, prefs: AppPreferences = _uiState.value.prefs) {
+        val value = profile.recommendedVividness ?: return
+        if (!prefs.autoApplyVividness) return
+        captureSamsungBaselineIfNeeded()
+        val key = _uiState.value.prefs.samsungBaseline?.vividnessKeyUsed
+            ?: _uiState.value.samsungSettings.vividnessKeyUsed
+        app.samsungBackend.setVividness(value, key)
+        refreshSamsungSettings()
+    }
+
     fun updateParams(transform: (ColorCalibrationParams) -> ColorCalibrationParams) {
         val updated = transform(_uiState.value.currentParams).copy(isStockBypass = false)
-        applyParamsLocallyAndLive(updated, forceSafeCheck = false)
+        applyParamsLocallyAndLive(updated)
     }
 
     fun applyRawMatrix(values: List<Float>) {
@@ -189,13 +359,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             useRawMatrix = true,
             rawMatrix = values
         )
-        applyParamsLocallyAndLive(updated, forceSafeCheck = true)
+        applyParamsLocallyAndLive(updated)
     }
 
-    private fun applyParamsLocallyAndLive(
-        params: ColorCalibrationParams,
-        forceSafeCheck: Boolean
-    ) {
+    private fun applyParamsLocallyAndLive(params: ColorCalibrationParams) {
         val matrix = ColorMatrixEngine.compose(params)
         val validation = AntiBlackoutGuard.evaluate(
             matrix = matrix,
@@ -205,15 +372,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         when (validation) {
             is AntiBlackoutGuard.ValidationResult.Rejected -> {
+                cancelRevertCountdown()
                 _uiState.update {
                     it.copy(
-                        safetyBanner = validation.reason,
+                        safetyBanner = "Rejected: ${validation.reason} Safe fallback is active.",
                         currentParams = params,
                         currentMatrix = validation.clampedFallback,
                         whiteLuminance = computeWhiteLuminance(validation.clampedFallback),
                         clippingReport = AntiBlackoutGuard.analyzeClipping(validation.clampedFallback)
                     )
                 }
+                // Do not leave the previous (possibly unsafe) matrix on the panel.
+                liveMatrixFlow.tryEmit(validation.clampedFallback to params)
             }
             is AntiBlackoutGuard.ValidationResult.RequiresConfirmation -> {
                 _uiState.update {
@@ -226,8 +396,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 liveMatrixFlow.tryEmit(validation.matrix to params)
-                if (forceSafeCheck || revertJob == null) {
-                    startRevertCountdown(validation.reason, validation.matrix)
+                if (revertJob == null) {
+                    startRevertCountdown(validation.reason)
+                } else {
+                    _uiState.update {
+                        it.copy(revertDialog = it.revertDialog?.copy(reason = validation.reason, pendingMatrix = validation.matrix))
+                    }
                 }
             }
             is AntiBlackoutGuard.ValidationResult.Safe -> {
@@ -246,22 +420,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun startRevertCountdown(reason: String, matrix: ColorMatrix4x4) {
+    private fun startRevertCountdown(reason: String) {
         revertJob?.cancel()
         revertJob = viewModelScope.launch {
             for (sec in AntiBlackoutGuard.REVERT_COUNTDOWN_SECONDS downTo 1) {
-                _uiState.update {
-                    it.copy(revertDialog = RevertDialogState(sec, reason, matrix))
+                _uiState.update { state ->
+                    state.copy(
+                        revertDialog = RevertDialogState(
+                            sec,
+                            state.revertDialog?.reason ?: reason,
+                            state.currentMatrix
+                        )
+                    )
                 }
                 delay(1000L)
             }
             panicResetToStock()
-            toast("Auto-reverted to Stock (10s timeout)")
+            toast("DisplayClub matrix cleared (10s safety timeout)")
         }
     }
 
     fun confirmExtremeMatrix() {
+        val state = _uiState.value
+        if (state.revertDialog == null) return
+        if (state.safetyBanner != null) {
+            cancelRevertCountdown()
+            panicResetToStock()
+            toast("Matrix could not be confirmed because application failed; bypass restored")
+            return
+        }
         cancelRevertCountdown()
+        currentSelectedProfile()?.let { profile ->
+            viewModelScope.launch { applyRecommendedVividness(profile) }
+        }
         toast("Matrix confirmed")
     }
 
@@ -285,14 +476,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 currentMatrix = ColorMatrix4x4.IDENTITY,
                 whiteLuminance = 1f,
                 safetyBanner = null,
-                isHoldBypassActive = false
+                isHoldBypassActive = false,
+                clippingReport = AntiBlackoutGuard.analyzeClipping(ColorMatrix4x4.IDENTITY)
             )
         }
         viewModelScope.launch {
-            app.rootController.clearMatrix(_uiState.value.prefs.useShellFallback)
-            updatePrefs { it.copy(activeProfileId = StarterPresets.ID_STOCK_BYPASS) }
+            val prefs = _uiState.value.prefs.copy(
+                activeProfileId = StarterPresets.ID_STOCK_BYPASS,
+                coverProfileId = StarterPresets.ID_STOCK_BYPASS,
+                innerProfileId = StarterPresets.ID_STOCK_BYPASS
+            )
+            val cleared = app.rootController.clearMatrix(prefs.useShellFallback)
+            _uiState.update {
+                it.copy(
+                    prefs = prefs,
+                    safetyBanner = if (cleared) null else "Panic reset could not clear the SurfaceFlinger matrix. Check root access."
+                )
+            }
+            app.repository.savePreferences(prefs)
+            val stockProfile = _uiState.value.profiles.firstOrNull { it.id == StarterPresets.ID_STOCK_BYPASS }
+            // Stock Bypass includes Samsung Vividness Step 0. Apply it only after
+            // the SurfaceFlinger clear succeeds; the original Samsung baseline was
+            // captured before the app's first managed change.
+            if (cleared && stockProfile != null) applyRecommendedVividness(stockProfile, prefs)
+            toast(if (cleared) "DisplayClub matrix cleared (SurfaceFlinger bypass)" else "Panic reset failed — check root access")
         }
-        toast("Reset to Stock Bypass (1015 i32 0)")
     }
 
     fun setHoldBypass(active: Boolean) {
@@ -342,7 +550,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetToIdentity() {
         val identity = ColorCalibrationParams(isStockBypass = false, useRawMatrix = false, rawMatrix = null)
-        applyParamsLocallyAndLive(identity, forceSafeCheck = false)
+        applyParamsLocallyAndLive(identity)
         toast("Reset to Identity matrix")
     }
 
@@ -359,14 +567,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
-        applyParamsLocallyAndLive(profile.params, forceSafeCheck = true)
+        applyParamsLocallyAndLive(profile.params)
+        val confirmationPending = _uiState.value.revertDialog != null
+        val rejected = _uiState.value.safetyBanner != null
         val recVivid = profile.recommendedVividness
-        if (recVivid != null && _uiState.value.prefs.autoApplyVividness) {
-            viewModelScope.launch {
-                val key = _uiState.value.samsungSettings.vividnessKeyUsed
-                app.samsungBackend.setVividness(recVivid, key)
-                refreshSamsungSettings()
-            }
+        if (confirmationPending) {
+            toast("\"${profile.name}\" needs confirmation; Samsung Vividness was left unchanged")
+        } else if (rejected) {
+            toast("\"${profile.name}\" was rejected; safe fallback is active")
+        } else if (recVivid != null && _uiState.value.prefs.autoApplyVividness) {
+            viewModelScope.launch { applyRecommendedVividness(profile) }
             toast("Applied \"${profile.name}\" · Vividness Step $recVivid")
         } else {
             toast("Applied \"${profile.name}\" → ${target.label}")
@@ -439,6 +649,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val remaining = _uiState.value.profiles.filterNot { it.id == profile.id }
         persistProfiles(remaining)
+        val fallback = remaining.firstOrNull { it.id == StarterPresets.ID_STOCK_BYPASS }
+            ?: remaining.firstOrNull()
+        if (fallback != null) {
+            val oldPrefs = _uiState.value.prefs
+            val nextPrefs = oldPrefs.copy(
+                activeProfileId = if (oldPrefs.activeProfileId == profile.id) fallback.id else oldPrefs.activeProfileId,
+                coverProfileId = if (oldPrefs.coverProfileId == profile.id) fallback.id else oldPrefs.coverProfileId,
+                innerProfileId = if (oldPrefs.innerProfileId == profile.id) fallback.id else oldPrefs.innerProfileId
+            )
+            if (nextPrefs != oldPrefs) {
+                _uiState.update { it.copy(prefs = nextPrefs) }
+                viewModelScope.launch { app.repository.savePreferences(nextPrefs) }
+                if (resolveProfileId(oldPrefs, _uiState.value.activePanel.panelType) == profile.id) {
+                    val target = if (oldPrefs.linkedPanels) PanelTarget.BOTH else _uiState.value.activePanel.panelType
+                    selectProfile(fallback, target)
+                }
+            }
+        }
         toast("Deleted \"${profile.name}\"")
     }
 
@@ -471,13 +699,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAutoSwitchEnabled(enabled: Boolean) {
-        updatePrefs { it.copy(autoSwitchEnabled = enabled) }
-        if (enabled) {
-            DisplayProfileMonitorService.start(app)
-            toast("Auto Cover↔Inner monitor enabled")
-        } else {
-            DisplayProfileMonitorService.stop(app)
-            toast("Auto monitor stopped")
+        val updated = _uiState.value.prefs.copy(autoSwitchEnabled = enabled)
+        _uiState.update { it.copy(prefs = updated) }
+        viewModelScope.launch {
+            app.repository.savePreferences(updated)
+            if (enabled) {
+                DisplayProfileMonitorService.start(app)
+                toast("Auto Cover↔Inner monitor enabled")
+            } else {
+                DisplayProfileMonitorService.stop(app)
+                toast("Auto monitor stopped")
+            }
         }
     }
 
@@ -490,6 +722,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSamsungScreenMode(mode: Int) {
         viewModelScope.launch {
+            captureSamsungBaselineIfNeeded()
             val ok = app.samsungBackend.setScreenMode(mode)
             toast(if (ok) "screen_mode_setting = $mode" else "Failed (root inactive or read-only)")
             refreshSamsungSettings()
@@ -498,6 +731,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSamsungVividness(value: Int) {
         viewModelScope.launch {
+            captureSamsungBaselineIfNeeded()
             val key = _uiState.value.samsungSettings.vividnessKeyUsed
             val ok = app.samsungBackend.setVividness(value, key)
             toast(if (ok) "$key = $value" else "Failed (key unavailable or root inactive)")
@@ -507,6 +741,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSamsungWhiteBalance(r: Int, g: Int, b: Int) {
         viewModelScope.launch {
+            captureSamsungBaselineIfNeeded()
             val ok = app.samsungBackend.setWhiteBalanceRgb(r, g, b)
             toast(if (ok) "RGB WB updated ($r/$g/$b)" else "Failed (root inactive)")
             refreshSamsungSettings()
@@ -515,16 +750,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetSamsungBaseline() {
         viewModelScope.launch {
-            val okMode = app.samsungBackend.setScreenMode(4)
-            val key = _uiState.value.samsungSettings.vividnessKeyUsed
-            val okVivid = app.samsungBackend.setVividness(0, key)
-            val okWb = app.samsungBackend.setWhiteBalanceRgb(0, 0, 0)
-            toast(
-                if (okMode && okVivid && okWb) "Samsung baseline reset: Vivid + Step 0 + WB 0/0/0"
-                else "Baseline reset partial/failed (check root)"
-            )
+            val baseline = _uiState.value.prefs.samsungBaseline
+            if (baseline == null) {
+                toast("No Samsung baseline has been captured; refusing to guess factory values")
+                return@launch
+            }
+            val result = app.samsungBackend.restoreBaseline(baseline)
+            val message = when {
+                result.attempted == 0 -> "No readable Samsung settings were saved in the baseline"
+                result.complete -> "Restored ${result.succeeded}/${result.attempted} captured Samsung settings"
+                else -> "Partially restored ${result.succeeded}/${result.attempted} captured settings; ${result.failed} write(s) failed"
+            }
+            toast(message)
             refreshSamsungSettings()
         }
+    }
+
+    private suspend fun captureSamsungBaselineIfNeeded() {
+        if (_uiState.value.prefs.samsungBaseline != null) return
+        val snapshot = app.samsungBackend.captureBaseline()
+        if (!snapshot.hasReadableValues) return
+        val updated = _uiState.value.prefs.copy(samsungBaseline = snapshot)
+        _uiState.update { it.copy(prefs = updated) }
+        app.repository.savePreferences(updated)
     }
 
     fun setCmdColorDisplaySaturation(percent: Int) {
@@ -547,7 +795,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun getCurrentServiceCallCommand(includeSu: Boolean = true): String {
         val state = _uiState.value
-        val mat = if (state.currentParams.isStockBypass) null else state.currentMatrix
+        // Never offer a copyable apply command while a matrix is awaiting confirmation
+        // or after a validation/root failure. In those states the safe operation is bypass.
+        val unsafeOrPending = state.revertDialog != null || state.safetyBanner != null
+        val mat = if (state.currentParams.isStockBypass || unsafeOrPending) null else state.currentMatrix
         return SurfaceFlingerPayload.buildServiceCallCommand(mat, state.prefs.payloadMode, includeSu)
     }
 

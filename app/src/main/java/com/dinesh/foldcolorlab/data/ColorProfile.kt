@@ -26,6 +26,27 @@ data class ColorProfile(
     val updatedAtEpochMs: Long = System.currentTimeMillis()
 )
 
+/** Snapshot of Samsung settings before FoldColorLab first modifies them. Nullable values
+ * mean the key was unavailable and must not be guessed during restoration. */
+@Serializable
+data class SamsungSettingsSnapshot(
+    val screenMode: Int? = null,
+    val screenModeAutomatic: Int? = null,
+    val vividnessIntensity: Int? = null,
+    val vividnessKeyUsed: String = "vividness_intensity",
+    val tempCustom: Int? = null,
+    val tempRed: Int? = null,
+    val tempGreen: Int? = null,
+    val tempBlue: Int? = null,
+    val extraDimActive: Int? = null,
+    val extraDimLevel: Int? = null
+) {
+    val hasReadableValues: Boolean
+        get() = screenMode != null || screenModeAutomatic != null || vividnessIntensity != null ||
+            tempCustom != null || tempRed != null || tempGreen != null || tempBlue != null ||
+            extraDimActive != null || extraDimLevel != null
+}
+
 @Serializable
 data class AppPreferences(
     val payloadMode: PayloadMode = PayloadMode.MAT4_16_COL_MAJOR,
@@ -40,7 +61,8 @@ data class AppPreferences(
     val simpleMode: Boolean = true,
     val expertOverride: Boolean = false,
     val cmdColorDisplayEnabled: Boolean = false,
-    val presetsRevision: Int = 1
+    val presetsRevision: Int = 1,
+    val samsungBaseline: SamsungSettingsSnapshot? = null
 )
 
 @Serializable

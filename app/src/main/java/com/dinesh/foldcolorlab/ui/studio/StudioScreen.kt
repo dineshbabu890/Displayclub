@@ -406,6 +406,7 @@ private fun LiveColorPreviewCard(
                 val label = when {
                     clip.hasHighlightClipping -> "Clip >100% (${(clip.maxChannelOutput * 100).toInt()}%)"
                     clip.hasShadowClipping -> "Underflow <0%"
+                    clip.hasBlackLevelShift -> "Black Level Shift"
                     else -> "Gamut Clean · V${state.samsungSettings.vividnessIntensity ?: "?"}"
                 }
                 Text(

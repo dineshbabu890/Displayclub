@@ -15,7 +15,6 @@ class ProfileRepository(context: Context) {
 
     suspend fun loadProfiles(): List<ColorProfile> = withContext(Dispatchers.IO) {
         val seeded = StarterPresets.createAll()
-        val seededById = seeded.associateBy { it.id }
         val prefs = loadPreferences()
         if (!profilesFile.exists()) {
             saveProfilesSync(seeded)
@@ -24,30 +23,23 @@ class ProfileRepository(context: Context) {
         }
         val raw = runCatching { profilesFile.readText() }.getOrNull().orEmpty()
         val existing = ProfileJsonCodec.decodeProfileList(raw).getOrElse {
-            saveProfilesSync(seeded)
-            savePreferencesBlocking(prefs.copy(presetsRevision = StarterPresets.CURRENT_REVISION))
+            // Preserve the unreadable file for recovery instead of silently destroying
+            // potentially valuable user profiles when a decode/migration problem occurs.
+            val backup = File(profilesFile.parentFile, "${profilesFile.name}.corrupt.${System.currentTimeMillis()}.bak")
+            val backedUp = runCatching { profilesFile.copyTo(backup, overwrite = false) }.isSuccess
+            if (backedUp) {
+                saveProfilesSync(seeded)
+                savePreferencesBlocking(prefs.copy(presetsRevision = StarterPresets.CURRENT_REVISION))
+            }
+            // If backup fails, leave the original bytes untouched. The in-memory
+            // starter list remains usable for this session without destroying data.
             return@withContext seeded
         }
 
         val needsRevisionRefresh = prefs.presetsRevision < StarterPresets.CURRENT_REVISION
-        val existingIds = existing.map { it.id }.toSet()
-        val newPresets = seeded.filterNot { it.id in existingIds }
+        val merged = ProfileMigration.mergePreservingExisting(existing, seeded)
 
-        val updatedExisting = if (needsRevisionRefresh) {
-            existing.map { current ->
-                val fresh = seededById[current.id]
-                if (fresh != null && current.isPreset) {
-                    fresh.copy(isFavorite = current.isFavorite, target = current.target)
-                } else {
-                    current
-                }
-            }
-        } else {
-            existing
-        }
-
-        if (needsRevisionRefresh || newPresets.isNotEmpty()) {
-            val merged = newPresets + updatedExisting
+        if (needsRevisionRefresh || merged.size != existing.size) {
             saveProfilesSync(merged)
             if (needsRevisionRefresh) {
                 savePreferencesBlocking(prefs.copy(presetsRevision = StarterPresets.CURRENT_REVISION))
@@ -102,3 +94,4 @@ class ProfileRepository(context: Context) {
         prefsFile.writeText(ProfileJsonCodec.encodePreferences(prefs))
     }
 }
+

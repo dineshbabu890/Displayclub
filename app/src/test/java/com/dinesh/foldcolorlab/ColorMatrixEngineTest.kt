@@ -144,4 +144,16 @@ class ColorMatrixEngineTest {
             assertEquals("Mismatch at index $i", expected.m[i], actual.m[i], delta)
         }
     }
+
+    @Test
+    fun contrastModesHaveExplicitBlackFloorSemantics() {
+        val locked = ColorMatrixEngine.contrastMatrix(1.2f, lockBlackFloor = true)
+        val unlocked = ColorMatrixEngine.contrastMatrix(1.2f, lockBlackFloor = false)
+        assertEquals(0f, locked.transformRgb(0f, 0f, 0f).first, 1e-6f)
+        assertEquals(0f, locked.transformRgb(0f, 0f, 0f).second, 1e-6f)
+        assertEquals(0f, locked.transformRgb(0f, 0f, 0f).third, 1e-6f)
+        assertEquals(-0.1f, unlocked.transformRgb(0f, 0f, 0f).first, 1e-6f)
+        assertEquals(0.5f, unlocked.transformRgb(0.5f, 0.5f, 0.5f).first, 1e-6f)
+    }
+
 }
