@@ -19,9 +19,15 @@ class ProfileJsonCodecTest {
         for (i in original.indices) {
             assertEquals(original[i].id, list[i].id)
             assertEquals(original[i].name, list[i].name)
+            assertEquals(original[i].category, list[i].category)
+            assertEquals(original[i].recommendedVividness, list[i].recommendedVividness)
             assertEquals(original[i].target, list[i].target)
             assertEquals(original[i].params, list[i].params)
         }
+        val names = list.map { it.name }.toSet()
+        assertTrue(names.contains("UltraRealistic"))
+        assertTrue(names.contains("RealVivid"))
+        assertTrue(names.contains("Apple Reference"))
     }
 
     @Test

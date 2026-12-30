@@ -356,7 +356,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         applyParamsLocallyAndLive(profile.params, forceSafeCheck = true)
-        toast("Applied \"${profile.name}\" → ${target.label}")
+        val recVivid = profile.recommendedVividness
+        if (recVivid != null && _uiState.value.prefs.autoApplyVividness) {
+            viewModelScope.launch {
+                val key = _uiState.value.samsungSettings.vividnessKeyUsed
+                app.samsungBackend.setVividness(recVivid, key)
+                refreshSamsungSettings()
+            }
+            toast("Applied \"${profile.name}\" · Vividness Step $recVivid")
+        } else {
+            toast("Applied \"${profile.name}\" → ${target.label}")
+        }
     }
 
     fun saveCurrentAsProfile(name: String, description: String, target: PanelTarget) {

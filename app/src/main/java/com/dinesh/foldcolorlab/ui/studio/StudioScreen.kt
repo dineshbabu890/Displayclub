@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,9 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Compare
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -31,8 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,10 +47,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import com.dinesh.foldcolorlab.color.ColorCalibrationParams
 import com.dinesh.foldcolorlab.color.LuminanceMode
+import com.dinesh.foldcolorlab.data.ColorProfile
 import com.dinesh.foldcolorlab.data.PanelTarget
 import com.dinesh.foldcolorlab.ui.FoldColorLabUiState
 import com.dinesh.foldcolorlab.ui.components.HairlineCard
@@ -62,18 +66,21 @@ import java.util.Locale
 fun StudioScreen(
     state: FoldColorLabUiState,
     onUpdateParams: ((ColorCalibrationParams) -> ColorCalibrationParams) -> Unit,
+    onSelectProfile: (ColorProfile, PanelTarget?) -> Unit,
     onResetIdentity: () -> Unit,
     onSaveAsProfile: (String, String, PanelTarget) -> Unit,
     onOpenPatterns: () -> Unit,
-    onToggleLinked: (Boolean) -> Unit
+    onToggleLinked: (Boolean) -> Unit,
+    onToggleSimpleMode: (Boolean) -> Unit,
+    onHoldBypassChange: (Boolean) -> Unit
 ) {
     val isInnerWide = LocalConfiguration.current.screenWidthDp >= 600
     var showSaveDialog by remember { mutableStateOf(false) }
 
     val params = state.currentParams
+    val simpleMode = state.prefs.simpleMode
 
     if (isInnerWide) {
-        // Spacious 2-pane studio layout for unfolded Inner (~7.6") display
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -81,45 +88,72 @@ fun StudioScreen(
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             LazyColumn(
-                modifier = Modifier.weight(1.15f),
+                modifier = Modifier.weight(1.1f),
+                contentPadding = PaddingValues(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item { QuickPresetsCard(state, onSelectProfile) }
+                item { SimpleAdvancedToggleCard(simpleMode, onToggleSimpleMode) }
+                if (simpleMode) {
+                    item { SimpleTuneCard(params, onUpdateParams) }
+                } else {
+                    item { TemperatureCard(params, onUpdateParams) }
+                    item { RgbGainCard(params, onUpdateParams) }
+                    item { SaturationCard(params, onUpdateParams) }
+                    item { ContrastBlackFloorCard(params, onUpdateParams) }
+                }
+            }
+            LazyColumn(
+                modifier = Modifier.weight(0.9f),
                 contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item { PanelStatusCard(state, onToggleLinked, onOpenPatterns) }
-                item { TemperatureCard(params, onUpdateParams) }
-                item { RgbGainCard(params, onUpdateParams) }
-                item { SaturationCard(params, onUpdateParams) }
-                item { ContrastBlackFloorCard(params, onUpdateParams) }
-            }
-            LazyColumn(
-                modifier = Modifier.weight(0.85f),
-                contentPadding = PaddingValues(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item { LiveColorPreviewCard(state, onResetIdentity) { showSaveDialog = true } }
-                item { CrossChannelMixerCard(params, onUpdateParams) }
+                item {
+                    LiveColorPreviewCard(
+                        state = state,
+                        onResetIdentity = onResetIdentity,
+                        onOpenSave = { showSaveDialog = true },
+                        onHoldBypassChange = onHoldBypassChange
+                    )
+                }
+                if (!simpleMode) {
+                    item { CrossChannelMixerCard(params, onUpdateParams) }
+                }
                 state.safetyBanner?.let { msg ->
                     item { SafetyBannerCard(msg) }
                 }
             }
         }
     } else {
-        // Compact single-column layout for folded Cover (~5.5") display
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { PanelStatusCard(state, onToggleLinked, onOpenPatterns) }
+            item { QuickPresetsCard(state, onSelectProfile) }
             state.safetyBanner?.let { msg ->
                 item { SafetyBannerCard(msg) }
             }
-            item { LiveColorPreviewCard(state, onResetIdentity) { showSaveDialog = true } }
-            item { TemperatureCard(params, onUpdateParams) }
-            item { RgbGainCard(params, onUpdateParams) }
-            item { SaturationCard(params, onUpdateParams) }
-            item { CrossChannelMixerCard(params, onUpdateParams) }
-            item { ContrastBlackFloorCard(params, onUpdateParams) }
+            item {
+                LiveColorPreviewCard(
+                    state = state,
+                    onResetIdentity = onResetIdentity,
+                    onOpenSave = { showSaveDialog = true },
+                    onHoldBypassChange = onHoldBypassChange
+                )
+            }
+            item { SimpleAdvancedToggleCard(simpleMode, onToggleSimpleMode) }
+            if (simpleMode) {
+                item { SimpleTuneCard(params, onUpdateParams) }
+            } else {
+                item { TemperatureCard(params, onUpdateParams) }
+                item { RgbGainCard(params, onUpdateParams) }
+                item { SaturationCard(params, onUpdateParams) }
+                item { CrossChannelMixerCard(params, onUpdateParams) }
+                item { ContrastBlackFloorCard(params, onUpdateParams) }
+            }
+            item { PanelStatusCard(state, onToggleLinked, onOpenPatterns) }
             item { Spacer(Modifier.height(12.dp)) }
         }
     }
@@ -131,6 +165,167 @@ fun StudioScreen(
             onSave = { name, desc, target ->
                 onSaveAsProfile(name, desc, target)
                 showSaveDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun QuickPresetsCard(
+    state: FoldColorLabUiState,
+    onSelectProfile: (ColorProfile, PanelTarget?) -> Unit
+) {
+    val activeId = when {
+        state.prefs.linkedPanels -> state.prefs.activeProfileId
+        state.activePanel.panelType == PanelTarget.COVER -> state.prefs.coverProfileId
+        else -> state.prefs.innerProfileId
+    }
+    val activeProfile = state.profiles.firstOrNull { it.id == activeId }
+    val quickList = state.profiles.filter { it.isFavorite }.ifEmpty { state.profiles.take(5) }
+
+    HairlineCard {
+        SectionHeader(
+            title = "1-Tap Color Looks",
+            trailing = {
+                Text(
+                    text = activeProfile?.name ?: "Custom",
+                    style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.Accent)
+                )
+            }
+        )
+        Text(
+            text = activeProfile?.description ?: "Tap any look below to preview it instantly on your screen.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(bottom = 10.dp)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            quickList.forEach { profile ->
+                val selected = profile.id == activeId
+                val shortLabel = when {
+                    profile.name.startsWith("Natural Whites") -> "Natural Vivid"
+                    profile.name == "Apple Reference" -> "Apple"
+                    profile.name == "Stock Bypass" -> "Stock"
+                    else -> profile.name
+                }
+                HairlineChip(
+                    text = if (profile.recommendedVividness != null && profile.recommendedVividness > 0) {
+                        "$shortLabel · V${profile.recommendedVividness}"
+                    } else shortLabel,
+                    selected = selected,
+                    onClick = { onSelectProfile(profile, null) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SimpleAdvancedToggleCard(
+    simpleMode: Boolean,
+    onToggleSimpleMode: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        HairlineChip(
+            text = "Simple Sliders",
+            selected = simpleMode,
+            onClick = { onToggleSimpleMode(true) },
+            modifier = Modifier.weight(1f)
+        )
+        HairlineChip(
+            text = "Advanced Lab",
+            selected = !simpleMode,
+            onClick = { onToggleSimpleMode(false) },
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun SimpleTuneCard(
+    params: ColorCalibrationParams,
+    onUpdateParams: ((ColorCalibrationParams) -> ColorCalibrationParams) -> Unit
+) {
+    // Convert green vs red gain offset into one intuitive tint slider:
+    // negative = less green / slightly rosier, positive = less red / slightly cooler
+    val tintBalance = (params.redGain - params.greenGain).coerceIn(-0.15f, 0.15f)
+
+    HairlineCard {
+        SectionHeader("Easy Fine-Tuning")
+        PrecisionSlider(
+            label = "Warmth",
+            helperText = "Left = warmer & softer on eyes · Right = cooler & crisper whites",
+            value = params.colorTemperatureK,
+            valueRange = 3500f..8500f,
+            formattedValue = when {
+                params.colorTemperatureK < 6200f -> "Warm (${params.colorTemperatureK.toInt()} K)"
+                params.colorTemperatureK > 6800f -> "Cool (${params.colorTemperatureK.toInt()} K)"
+                else -> "Neutral (${params.colorTemperatureK.toInt()} K)"
+            },
+            defaultValue = 6500f,
+            onValueChange = { v -> onUpdateParams { it.copy(colorTemperatureK = v, useRawMatrix = false) } }
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFFFFB066), Color(0xFFFFFFFF), Color(0xFF9AC5FF))
+                    )
+                )
+        )
+        Spacer(Modifier.height(12.dp))
+        PrecisionSlider(
+            label = "Color Richness",
+            helperText = "Left = ultra-realistic & natural · Right = brighter & punchier",
+            value = params.saturation,
+            valueRange = 0.50f..1.50f,
+            formattedValue = "${(params.saturation * 100).toInt()}%",
+            defaultValue = 1.0f,
+            onValueChange = { v -> onUpdateParams { it.copy(saturation = v, useRawMatrix = false) } }
+        )
+        Spacer(Modifier.height(8.dp))
+        PrecisionSlider(
+            label = "Green ↔ Rose Tint",
+            helperText = "Move right to remove Samsung's greenish tint on grays & whites",
+            value = tintBalance,
+            valueRange = -0.12f..0.12f,
+            formattedValue = when {
+                tintBalance > 0.005f -> "+${"%.2f".format(Locale.US, tintBalance * 100)} Rose"
+                tintBalance < -0.005f -> "+${"%.2f".format(Locale.US, -tintBalance * 100)} Green"
+                else -> "Balanced"
+            },
+            defaultValue = 0f,
+            accentColor = AmoledColors.ChannelG,
+            onValueChange = { delta ->
+                onUpdateParams {
+                    it.copy(
+                        redGain = (1f + delta * 0.5f).coerceIn(0.75f, 1.15f),
+                        greenGain = (1f - delta * 0.5f).coerceIn(0.75f, 1.15f),
+                        useRawMatrix = false
+                    )
+                }
+            }
+        )
+        Spacer(Modifier.height(8.dp))
+        PrecisionSlider(
+            label = "Contrast (Blacks Stay Off)",
+            helperText = "Left = softer shadows · Right = crisper punch (#000000 stays true black)",
+            value = params.contrast,
+            valueRange = 0.80f..1.25f,
+            formattedValue = "${(params.contrast * 100).toInt()}%",
+            defaultValue = 1f,
+            onValueChange = { v ->
+                onUpdateParams { it.copy(contrast = v, lockBlackFloor = true, useRawMatrix = false) }
             }
         )
     }
@@ -150,12 +345,12 @@ private fun PanelStatusCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Active Panel: ${state.activePanel.label}",
+                    text = "Screen: ${state.activePanel.panelType.label} Display",
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = if (state.prefs.linkedPanels) "Linked: Cover & Inner share profile"
-                    else "Split: Independent Cover ↔ Inner profiles",
+                    text = if (state.prefs.linkedPanels) "Same look on both Cover & Inner screens"
+                    else "Separate looks for Cover & Inner screens",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -172,19 +367,19 @@ private fun PanelStatusCard(
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(5.dp))
-                Text("Patterns", style = MaterialTheme.typography.labelMedium.copy(color = AmoledColors.Accent))
+                Text("Test Cards", style = MaterialTheme.typography.labelMedium.copy(color = AmoledColors.Accent))
             }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HairlineChip(
-                text = "Linked Both",
+                text = "Same on Both",
                 selected = state.prefs.linkedPanels,
                 onClick = { onToggleLinked(true) },
                 modifier = Modifier.weight(1f)
             )
             HairlineChip(
-                text = "Split Cover / Inner",
+                text = "Separate Cover / Inner",
                 selected = !state.prefs.linkedPanels,
                 onClick = { onToggleLinked(false) },
                 modifier = Modifier.weight(1f)
@@ -197,27 +392,27 @@ private fun PanelStatusCard(
 private fun LiveColorPreviewCard(
     state: FoldColorLabUiState,
     onResetIdentity: () -> Unit,
-    onOpenSave: () -> Unit
+    onOpenSave: () -> Unit,
+    onHoldBypassChange: (Boolean) -> Unit
 ) {
     HairlineCard {
         SectionHeader(
-            title = if (state.currentParams.isStockBypass) "Status · Stock Bypass (1015 i32 0)"
-            else "Live Matrix Output · Y=${"%.2f".format(Locale.US, state.whiteLuminance)}",
+            title = if (state.isHoldBypassActive) "Comparing · Original Samsung Stock"
+            else if (state.currentParams.isStockBypass) "Currently Showing · Stock Samsung"
+            else "Live Preview · Brightness ${(state.whiteLuminance * 100).toInt()}%",
             trailing = {
                 Text(
-                    text = state.prefs.payloadMode.let { if (it.floatCount == 16) "MAT4·16" else "3×4·12" },
-                    style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.Accent)
+                    text = "Samsung Vividness ${state.samsungSettings.vividnessIntensity ?: "?"}",
+                    style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.TextSecondary)
                 )
             }
         )
-        // Quick visual reference strip on pure #000000
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(26.dp)
                 .clip(RoundedCornerShape(6.dp))
-                .border(0.5.dp, AmoledColors.Hairline),
-            horizontalArrangement = Arrangement.spacedBy(0.dp)
+                .border(0.5.dp, AmoledColors.Hairline)
         ) {
             Box(Modifier.weight(1f).fillMaxSize().background(Color.Black))
             Box(Modifier.weight(1f).fillMaxSize().background(Color(0xFF0A0A0A)))
@@ -229,14 +424,56 @@ private fun LiveColorPreviewCard(
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .border(
+                        0.75.dp,
+                        if (state.isHoldBypassActive) AmoledColors.Caution else AmoledColors.HairlineStrong,
+                        RoundedCornerShape(999.dp)
+                    )
+                    .background(
+                        if (state.isHoldBypassActive) AmoledColors.Caution.copy(alpha = 0.14f) else AmoledColors.Black
+                    )
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onPress = {
+                                onHoldBypassChange(true)
+                                try {
+                                    tryAwaitRelease()
+                                } finally {
+                                    onHoldBypassChange(false)
+                                }
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.Compare,
+                        null,
+                        tint = if (state.isHoldBypassActive) AmoledColors.Caution else AmoledColors.TextPrimary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = if (state.isHoldBypassActive) "Stock View" else "Hold: Stock",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = if (state.isHoldBypassActive) AmoledColors.Caution else AmoledColors.TextPrimary
+                        )
+                    )
+                }
+            }
             OutlinedButton(
                 onClick = onResetIdentity,
                 border = BorderStroke(0.75.dp, AmoledColors.HairlineStrong),
-                modifier = Modifier.weight(1f).height(36.dp)
+                modifier = Modifier.height(36.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp)
             ) {
                 Icon(Icons.Rounded.RestartAlt, null, tint = AmoledColors.TextPrimary, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Identity", style = MaterialTheme.typography.labelMedium)
             }
             Button(
                 onClick = onOpenSave,
@@ -245,7 +482,7 @@ private fun LiveColorPreviewCard(
             ) {
                 Icon(Icons.Rounded.BookmarkAdd, null, tint = AmoledColors.Black, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Save Profile", style = MaterialTheme.typography.labelMedium.copy(color = AmoledColors.Black))
+                Text("Save Look", style = MaterialTheme.typography.labelMedium.copy(color = AmoledColors.Black))
             }
         }
     }
@@ -260,6 +497,7 @@ private fun TemperatureCard(
         SectionHeader("Color Temperature (D65 Normalized)")
         PrecisionSlider(
             label = "Kelvin (1000–10000 K)",
+            helperText = "6500 K is pure neutral daylight white",
             value = params.colorTemperatureK,
             valueRange = 1000f..10000f,
             formattedValue = "${params.colorTemperatureK.toInt()} K",
@@ -280,6 +518,7 @@ private fun TemperatureCard(
         Spacer(Modifier.height(10.dp))
         PrecisionSlider(
             label = "Cool-Side Amplification (>6500 K)",
+            helperText = "Keeps cool whites crisp blue instead of muddy",
             value = params.coolAmplification,
             valueRange = 1.0f..3.5f,
             formattedValue = "${"%.2f".format(Locale.US, params.coolAmplification)}×",
@@ -336,6 +575,7 @@ private fun SaturationCard(
         SectionHeader("Saturation (Matrix-Native)")
         PrecisionSlider(
             label = "Saturation",
+            helperText = "Rec. 709 is best for realism; Equal 1/3 avoids green casts when boosting",
             value = params.saturation,
             valueRange = 0.0f..2.0f,
             formattedValue = "${"%.2f".format(Locale.US, params.saturation)}×",
@@ -364,7 +604,7 @@ private fun CrossChannelMixerCard(
     HairlineCard {
         SectionHeader("3×3 Cross-Channel Color Mixer")
         Text(
-            text = "Cancel OLED green/magenta/red casts that 1D RGB sliders cannot fix.",
+            text = "Advanced: blends tiny amounts of one color channel into another to cancel stubborn OLED tints.",
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(bottom = 8.dp)
         )
@@ -512,7 +752,7 @@ private fun ContrastBlackFloorCard(
 private fun SafetyBannerCard(message: String) {
     HairlineCard(borderColor = AmoledColors.Danger.copy(alpha = 0.7f)) {
         Text(
-            text = "ANTI-BLACKOUT GUARD",
+            text = "SAFETY GUARD",
             style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.Danger)
         )
         Spacer(Modifier.height(4.dp))
@@ -533,13 +773,13 @@ private fun SaveProfileDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = AmoledColors.CardBg,
-        title = { Text("Save Profile") },
+        title = { Text("Save Custom Look") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Profile Name") },
+                    label = { Text("Name (e.g. My Daily Natural)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

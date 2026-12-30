@@ -14,16 +14,25 @@ class ProfileRepository(context: Context) {
     private val prefsFile = File(context.filesDir, "preferences_v1.json")
 
     suspend fun loadProfiles(): List<ColorProfile> = withContext(Dispatchers.IO) {
+        val seeded = StarterPresets.createAll()
         if (!profilesFile.exists()) {
-            val seeded = StarterPresets.createAll()
             saveProfilesSync(seeded)
             return@withContext seeded
         }
         val raw = runCatching { profilesFile.readText() }.getOrNull().orEmpty()
-        ProfileJsonCodec.decodeProfileList(raw).getOrElse {
-            val seeded = StarterPresets.createAll()
+        val existing = ProfileJsonCodec.decodeProfileList(raw).getOrElse {
             saveProfilesSync(seeded)
-            seeded
+            return@withContext seeded
+        }
+        val existingIds = existing.map { it.id }.toSet()
+        val newPresets = seeded.filterNot { it.id in existingIds }
+        if (newPresets.isNotEmpty()) {
+            // Put newly introduced starter presets near the top while preserving all user profiles & edits
+            val merged = newPresets + existing
+            saveProfilesSync(merged)
+            merged
+        } else {
+            existing
         }
     }
 

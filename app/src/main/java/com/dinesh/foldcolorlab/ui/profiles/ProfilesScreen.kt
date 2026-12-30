@@ -4,7 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
@@ -44,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.dinesh.foldcolorlab.data.ColorProfile
@@ -66,6 +70,7 @@ fun ProfilesScreen(
     onDelete: (ColorProfile) -> Unit,
     onSetAutoSwitch: (Boolean) -> Unit,
     onSetReassert: (Boolean) -> Unit,
+    onSetAutoApplyVividness: (Boolean) -> Unit,
     onExportJson: () -> String,
     onImportJson: (String) -> Unit
 ) {
@@ -80,16 +85,21 @@ fun ProfilesScreen(
     ) {
         item {
             HairlineCard {
-                SectionHeader("Dual-Screen Auto Switcher")
+                SectionHeader("Smart Switching & Backup")
+                Text(
+                    text = "Tap any look below to apply it immediately. Use the toggles here to auto-switch between your Cover and Inner screens.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(bottom = 10.dp)
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                        Text("Cover ↔ Inner Monitor Service", style = MaterialTheme.typography.bodyMedium)
+                        Text("Auto-switch on Fold / Unfold", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "Listens to DisplayListener & SCREEN_ON (no polling). Includes Panic Reset notification.",
+                            "Runs a lightweight monitor with a quick 'Stock' reset button in your notifications.",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -109,8 +119,30 @@ fun ProfilesScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                        Text("Re-assert on Mode / Eye Comfort Change", style = MaterialTheme.typography.bodyMedium)
-                        Text("Re-applies matrix if One UI resets display mode", style = MaterialTheme.typography.bodySmall)
+                        Text("Auto-apply recommended Vividness", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Lets looks like RealVivid (Step 1) or UltraRealistic (Step 0) set Samsung Vividness automatically.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = state.prefs.autoApplyVividness,
+                        onCheckedChange = onSetAutoApplyVividness,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = AmoledColors.Black,
+                            checkedTrackColor = AmoledColors.Accent
+                        )
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text("Keep look after Mode changes", style = MaterialTheme.typography.bodyMedium)
+                        Text("Re-applies colors if Eye Comfort or Screen Mode changes", style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(
                         checked = state.prefs.reassertOnModeChange,
@@ -134,7 +166,7 @@ fun ProfilesScreen(
                     ) {
                         Icon(Icons.Rounded.Upload, null, tint = AmoledColors.Accent, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Copy JSON", style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.Accent))
+                        Text("Backup JSON", style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.Accent))
                     }
                     OutlinedButton(
                         onClick = { showImportDialog = true },
@@ -143,7 +175,7 @@ fun ProfilesScreen(
                     ) {
                         Icon(Icons.Rounded.Download, null, tint = AmoledColors.TextPrimary, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Import JSON", style = MaterialTheme.typography.labelSmall)
+                        Text("Restore JSON", style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -152,51 +184,60 @@ fun ProfilesScreen(
         items(state.profiles, key = { it.id }) { profile ->
             val isCoverBound = state.prefs.coverProfileId == profile.id
             val isInnerBound = state.prefs.innerProfileId == profile.id
-            val borderColor = when {
-                isCoverBound || isInnerBound -> AmoledColors.Accent.copy(alpha = 0.7f)
-                else -> AmoledColors.Hairline
-            }
+            val isActive = isCoverBound || isInnerBound
+            val borderColor = if (isActive) AmoledColors.Accent.copy(alpha = 0.75f) else AmoledColors.Hairline
+
             HairlineCard(borderColor = borderColor) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(profile.name, style = MaterialTheme.typography.titleMedium)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(profile.name, style = MaterialTheme.typography.titleMedium)
+                            SmallBadge(profile.category)
+                            profile.recommendedVividness?.let { step ->
+                                SmallBadge("Vivid $step", isAccent = true)
+                            }
+                        }
                         if (profile.description.isNotBlank()) {
+                            Spacer(Modifier.height(3.dp))
                             Text(profile.description, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     IconButton(onClick = { onToggleFavorite(profile) }) {
                         Icon(
                             if (profile.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                            contentDescription = "Favorite",
+                            contentDescription = "Pin to Studio",
                             tint = if (profile.isFavorite) AmoledColors.Caution else AmoledColors.TextMuted
                         )
                     }
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     HairlineChip(
-                        text = if (isCoverBound) "Cover ✓" else "→ Cover",
+                        text = if (isCoverBound) "Cover ✓" else "Cover",
                         selected = isCoverBound,
                         onClick = { onSelectProfile(profile, PanelTarget.COVER) },
                         modifier = Modifier.weight(1f)
                     )
                     HairlineChip(
-                        text = if (isInnerBound) "Inner ✓" else "→ Inner",
+                        text = if (isInnerBound) "Inner ✓" else "Inner",
                         selected = isInnerBound,
                         onClick = { onSelectProfile(profile, PanelTarget.INNER) },
                         modifier = Modifier.weight(1f)
                     )
                     HairlineChip(
-                        text = "Both",
+                        text = if (isCoverBound && isInnerBound) "Both ✓" else "Apply Both",
                         selected = isCoverBound && isInnerBound,
                         onClick = { onSelectProfile(profile, PanelTarget.BOTH) },
-                        modifier = Modifier.weight(0.8f)
+                        modifier = Modifier.weight(1.2f)
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -217,7 +258,7 @@ fun ProfilesScreen(
                     }
                     if (!profile.params.isStockBypass) {
                         TextButton(onClick = { onOverwrite(profile) }) {
-                            Text("Update w/ Live", style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.Accent))
+                            Text("Save My Tweaks Here", style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.Accent))
                         }
                     }
                 }
@@ -230,7 +271,7 @@ fun ProfilesScreen(
         AlertDialog(
             onDismissRequest = { renameTarget = null },
             containerColor = AmoledColors.CardBg,
-            title = { Text("Rename Profile") },
+            title = { Text("Rename Look") },
             text = {
                 OutlinedTextField(
                     value = newName,
@@ -263,7 +304,7 @@ fun ProfilesScreen(
         AlertDialog(
             onDismissRequest = { showImportDialog = false },
             containerColor = AmoledColors.CardBg,
-            title = { Text("Import Profiles JSON (v1)") },
+            title = { Text("Restore Backup JSON") },
             text = {
                 OutlinedTextField(
                     value = jsonInput,
@@ -282,7 +323,7 @@ fun ProfilesScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = AmoledColors.Accent)
                 ) {
-                    Text("Import", color = AmoledColors.Black)
+                    Text("Restore", color = AmoledColors.Black)
                 }
             },
             dismissButton = {
@@ -290,6 +331,22 @@ fun ProfilesScreen(
                     Text("Cancel", color = AmoledColors.TextSecondary)
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun SmallBadge(text: String, isAccent: Boolean = false) {
+    val color = if (isAccent) AmoledColors.Accent else AmoledColors.TextSecondary
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .border(0.5.dp, color.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 5.dp, vertical = 1.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(color = color)
         )
     }
 }

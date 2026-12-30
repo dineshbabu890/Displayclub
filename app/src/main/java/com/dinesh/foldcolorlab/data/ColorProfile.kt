@@ -17,9 +17,11 @@ data class ColorProfile(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val description: String = "",
+    val category: String = "Custom",
     val target: PanelTarget = PanelTarget.BOTH,
     val isFavorite: Boolean = false,
     val isPreset: Boolean = false,
+    val recommendedVividness: Int? = null,
     val params: ColorCalibrationParams = ColorCalibrationParams(),
     val updatedAtEpochMs: Long = System.currentTimeMillis()
 )
@@ -34,6 +36,8 @@ data class AppPreferences(
     val activeProfileId: String = StarterPresets.ID_STOCK_BYPASS,
     val autoSwitchEnabled: Boolean = false,
     val reassertOnModeChange: Boolean = true,
+    val autoApplyVividness: Boolean = true,
+    val simpleMode: Boolean = true,
     val expertOverride: Boolean = false,
     val cmdColorDisplayEnabled: Boolean = false
 )

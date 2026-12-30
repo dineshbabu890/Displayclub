@@ -65,10 +65,10 @@ import com.dinesh.foldcolorlab.ui.theme.AmoledMotion
 import com.dinesh.foldcolorlab.ui.theme.FoldColorLabTheme
 
 private enum class LabTab(val label: String, val icon: ImageVector) {
-    STUDIO("Studio", Icons.Rounded.Tune),
-    PROFILES("Profiles", Icons.Rounded.Bookmark),
+    STUDIO("Tune", Icons.Rounded.Tune),
+    PROFILES("Looks", Icons.Rounded.Bookmark),
     MATRIX("Matrix", Icons.Rounded.Grid4x4),
-    PROBE("Probe", Icons.Rounded.Terminal)
+    PROBE("System", Icons.Rounded.Terminal)
 }
 
 class MainActivity : ComponentActivity() {
@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
                                 Column {
                                     Text("FoldColorLab", style = MaterialTheme.typography.titleLarge)
                                     Text(
-                                        text = "SM-F971B · One UI 9 · 1015 Engine",
+                                        text = "Display Calibration · Galaxy Z Fold 8",
                                         style = MaterialTheme.typography.labelSmall
                                     )
                                 }
@@ -139,9 +139,14 @@ class MainActivity : ComponentActivity() {
                                     ) {
                                         Icon(
                                             Icons.Rounded.PowerSettingsNew,
-                                            contentDescription = "Panic Reset",
+                                            contentDescription = "Reset to Stock",
                                             tint = AmoledColors.Danger,
-                                            modifier = Modifier.size(14.dp)
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(Modifier.size(4.dp))
+                                        Text(
+                                            "Stock",
+                                            style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.Danger)
                                         )
                                     }
                                 }
@@ -164,12 +169,17 @@ class MainActivity : ComponentActivity() {
                                         LabTab.STUDIO -> StudioScreen(
                                             state = state,
                                             onUpdateParams = viewModel::updateParams,
+                                            onSelectProfile = viewModel::selectProfile,
                                             onResetIdentity = viewModel::resetToIdentity,
                                             onSaveAsProfile = viewModel::saveCurrentAsProfile,
                                             onOpenPatterns = { showPatterns = true },
                                             onToggleLinked = { linked ->
                                                 viewModel.updatePrefs { it.copy(linkedPanels = linked) }
-                                            }
+                                            },
+                                            onToggleSimpleMode = { simple ->
+                                                viewModel.updatePrefs { it.copy(simpleMode = simple) }
+                                            },
+                                            onHoldBypassChange = viewModel::setHoldBypass
                                         )
                                         LabTab.PROFILES -> ProfilesScreen(
                                             state = state,
@@ -182,6 +192,9 @@ class MainActivity : ComponentActivity() {
                                             onSetAutoSwitch = viewModel::setAutoSwitchEnabled,
                                             onSetReassert = { r ->
                                                 viewModel.updatePrefs { it.copy(reassertOnModeChange = r) }
+                                            },
+                                            onSetAutoApplyVividness = { v ->
+                                                viewModel.updatePrefs { it.copy(autoApplyVividness = v) }
                                             },
                                             onExportJson = viewModel::exportProfilesJson,
                                             onImportJson = viewModel::importProfilesJson

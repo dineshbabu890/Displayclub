@@ -97,6 +97,7 @@ fun PrecisionSlider(
     onValueChange: (Float) -> Unit,
     accentColor: Color = AmoledColors.Accent,
     defaultValue: Float? = null,
+    helperText: String? = null,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -120,7 +121,7 @@ fun PrecisionSlider(
                 if (defaultValue != null && kotlin.math.abs(value - defaultValue) > 0.001f) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "RST",
+                        text = "Reset",
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = AmoledColors.TextSecondary
                         ),
@@ -128,10 +129,17 @@ fun PrecisionSlider(
                             .clip(RoundedCornerShape(4.dp))
                             .border(0.5.dp, AmoledColors.HairlineStrong, RoundedCornerShape(4.dp))
                             .clickable { onValueChange(defaultValue) }
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
                     )
                 }
             }
+        }
+        if (!helperText.isNullOrBlank()) {
+            Text(
+                text = helperText,
+                style = MaterialTheme.typography.bodySmall.copy(color = AmoledColors.TextMuted),
+                modifier = Modifier.padding(top = 1.dp)
+            )
         }
         Slider(
             value = value.coerceIn(valueRange.start, valueRange.endInclusive),
@@ -174,7 +182,7 @@ fun TempRootBanner(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Temp root inactive — re-run 1Root-v2.0 (CVE-2026-99491) to apply live matrices; saved profiles are intact.",
+                    text = "Root access is off right now. Re-run 1Root-v2.0 to apply live display changes — your saved profiles are safe.",
                     style = MaterialTheme.typography.bodySmall.copy(color = AmoledColors.TextPrimary),
                     modifier = Modifier.weight(1f)
                 )
@@ -184,7 +192,7 @@ fun TempRootBanner(
                     modifier = Modifier.height(32.dp)
                 ) {
                     Text(
-                        text = "Re-check",
+                        text = "Retry",
                         style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.Caution)
                     )
                 }
@@ -199,10 +207,10 @@ fun RootStatusChip(
     onClick: () -> Unit
 ) {
     val (color, label) = when (rootState) {
-        RootState.ACTIVE_BINDER -> AmoledColors.Success to "BINDER"
-        RootState.ACTIVE_SHELL_ONLY -> AmoledColors.Caution to "SHELL"
-        RootState.CHECKING -> AmoledColors.TextSecondary to "CHECK"
-        RootState.INACTIVE -> AmoledColors.Danger to "NO ROOT"
+        RootState.ACTIVE_BINDER -> AmoledColors.Success to "Live"
+        RootState.ACTIVE_SHELL_ONLY -> AmoledColors.Caution to "Shell"
+        RootState.CHECKING -> AmoledColors.TextSecondary to "Checking"
+        RootState.INACTIVE -> AmoledColors.Danger to "No Root"
     }
     Row(
         modifier = Modifier
