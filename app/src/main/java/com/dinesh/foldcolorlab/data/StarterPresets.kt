@@ -21,11 +21,13 @@ object StarterPresets {
     const val ID_NIGHT_ANTI_BLUE = "preset-night-anti-blue"
     const val ID_VIVID_CLARITY = "preset-vivid-high-clarity"
 
+    const val CURRENT_REVISION = 3
+
     fun createAll(): List<ColorProfile> = listOf(
         ColorProfile(
             id = ID_ULTRA_REALISTIC,
             name = "UltraRealistic",
-            description = "Most true-to-life colors and pure D65 natural whites. Tames OLED neon reds/greens while keeping #000000 blacks completely off.",
+            description = "Most true-to-life colors and pure neutral D65 whites (zero pink/green cast). Tames OLED oversaturation while keeping #000000 blacks completely off.",
             category = "Reference",
             target = PanelTarget.BOTH,
             isFavorite = true,
@@ -33,16 +35,10 @@ object StarterPresets {
             recommendedVividness = 0,
             params = ColorCalibrationParams(
                 colorTemperatureK = 6500f,
-                redGain = 0.985f,
-                greenGain = 0.960f,
-                blueGain = 0.945f,
-                rFromG = 0.025f,
-                rFromB = 0.005f,
-                gFromR = -0.025f,
-                gFromB = 0.010f,
-                bFromR = 0.005f,
-                bFromG = 0.010f,
-                saturation = 0.84f,
+                redGain = 1.00f,
+                greenGain = 1.00f,
+                blueGain = 0.99f,
+                saturation = 0.86f,
                 luminanceMode = LuminanceMode.REC_709,
                 contrast = 1.00f,
                 lockBlackFloor = true
@@ -51,7 +47,7 @@ object StarterPresets {
         ColorProfile(
             id = ID_REAL_VIVID,
             name = "RealVivid",
-            description = "Same ultra-realistic whites and skin tones as UltraRealistic, paired with Samsung Vividness Step 1 for lively yet believable color.",
+            description = "Same dead-neutral realistic whites as UltraRealistic, paired with Samsung Vividness Step 1 for lively yet believable color.",
             category = "Vivid",
             target = PanelTarget.BOTH,
             isFavorite = true,
@@ -59,15 +55,9 @@ object StarterPresets {
             recommendedVividness = 1,
             params = ColorCalibrationParams(
                 colorTemperatureK = 6500f,
-                redGain = 0.985f,
-                greenGain = 0.960f,
-                blueGain = 0.945f,
-                rFromG = 0.025f,
-                rFromB = 0.005f,
-                gFromR = -0.025f,
-                gFromB = 0.010f,
-                bFromR = 0.005f,
-                bFromG = 0.010f,
+                redGain = 1.00f,
+                greenGain = 1.00f,
+                blueGain = 0.99f,
                 saturation = 0.98f,
                 luminanceMode = LuminanceMode.EQUAL,
                 contrast = 1.01f,
@@ -77,22 +67,18 @@ object StarterPresets {
         ColorProfile(
             id = ID_APPLE_REFERENCE,
             name = "Apple Reference",
-            description = "Tuned like flagship iPhone Pro displays: whisper-warm D65 whites (6400 K), neutral grays, balanced P3-style richness, crisp contrast.",
+            description = "Tuned like flagship iPhone Pro displays: clean neutral-warm whites (6450 K), pure grays, balanced P3-style richness, crisp contrast.",
             category = "Apple",
             target = PanelTarget.BOTH,
             isFavorite = true,
             isPreset = true,
             recommendedVividness = 0,
             params = ColorCalibrationParams(
-                colorTemperatureK = 6400f,
-                redGain = 0.990f,
-                greenGain = 0.968f,
-                blueGain = 0.948f,
-                rFromG = 0.018f,
-                gFromR = -0.018f,
-                gFromB = 0.008f,
-                bFromG = 0.006f,
-                saturation = 0.91f,
+                colorTemperatureK = 6450f,
+                redGain = 1.00f,
+                greenGain = 0.995f,
+                blueGain = 0.985f,
+                saturation = 0.92f,
                 luminanceMode = LuminanceMode.REC_709,
                 contrast = 1.02f,
                 lockBlackFloor = true
@@ -101,23 +87,20 @@ object StarterPresets {
         ColorProfile(
             id = ID_NATURAL_VIVID,
             name = "Natural Whites + Controlled Vivid",
-            description = "Balanced everyday look: softens oversaturated green/red while keeping a subtle 1.06× pop and your current Samsung Vividness step.",
+            description = "Balanced everyday look: clean neutral whites with zero rose tint, subtle 1.06× pop, Vividness Step 0.",
             category = "Everyday",
             target = PanelTarget.BOTH,
             isFavorite = true,
             isPreset = true,
-            recommendedVividness = null,
+            recommendedVividness = 0,
             params = ColorCalibrationParams(
                 colorTemperatureK = 6500f,
-                redGain = 0.99f,
-                greenGain = 0.96f,
-                blueGain = 0.94f,
-                rFromG = 0.02f,
-                gFromR = -0.02f,
-                bFromG = 0.01f,
+                redGain = 1.00f,
+                greenGain = 0.995f,
+                blueGain = 0.985f,
                 saturation = 1.06f,
                 luminanceMode = LuminanceMode.EQUAL,
-                contrast = 1.0f,
+                contrast = 1.00f,
                 lockBlackFloor = true
             )
         ),
@@ -132,13 +115,10 @@ object StarterPresets {
             recommendedVividness = 0,
             params = ColorCalibrationParams(
                 colorTemperatureK = 6500f,
-                redGain = 0.988f,
-                greenGain = 0.964f,
-                blueGain = 0.950f,
-                rFromG = 0.022f,
-                gFromR = -0.020f,
-                gFromB = 0.008f,
-                saturation = 0.86f,
+                redGain = 1.00f,
+                greenGain = 1.00f,
+                blueGain = 0.995f,
+                saturation = 0.88f,
                 luminanceMode = LuminanceMode.REC_709,
                 contrast = 1.03f,
                 lockBlackFloor = true
@@ -147,20 +127,18 @@ object StarterPresets {
         ColorProfile(
             id = ID_WARM_CINEMA,
             name = "Warm-Neutral Cinema",
-            description = "Calms bluish OLED whites for movies and YouTube without making faces look red.",
+            description = "Calms bluish OLED whites for movies and YouTube without making grays look pink or faces look red.",
             category = "Cinema",
             target = PanelTarget.INNER,
             isFavorite = false,
             isPreset = true,
-            recommendedVividness = null,
+            recommendedVividness = 0,
             params = ColorCalibrationParams(
-                colorTemperatureK = 5950f,
-                redGain = 1.0f,
-                greenGain = 0.97f,
-                blueGain = 0.92f,
-                rFromG = 0.015f,
-                gFromB = 0.015f,
-                saturation = 0.88f,
+                colorTemperatureK = 6000f,
+                redGain = 1.00f,
+                greenGain = 0.99f,
+                blueGain = 0.96f,
+                saturation = 0.90f,
                 luminanceMode = LuminanceMode.REC_709,
                 contrast = 1.02f,
                 lockBlackFloor = true
@@ -215,7 +193,7 @@ object StarterPresets {
             target = PanelTarget.BOTH,
             isFavorite = false,
             isPreset = true,
-            recommendedVividness = null,
+            recommendedVividness = 0,
             params = ColorCalibrationParams(
                 colorTemperatureK = 3900f,
                 redGain = 1.0f,
@@ -230,12 +208,12 @@ object StarterPresets {
         ColorProfile(
             id = ID_VIVID_CLARITY,
             name = "Vivid High-Clarity",
-            description = "Cool, crisp whites and boosted saturation with zero black lift for punchy wallpapers and games.",
+            description = "Cool, crisp whites and boosted saturation with Vividness Step 2 and zero black lift for punchy wallpapers and games.",
             category = "Vivid",
             target = PanelTarget.COVER,
             isFavorite = false,
             isPreset = true,
-            recommendedVividness = null,
+            recommendedVividness = 2,
             params = ColorCalibrationParams(
                 colorTemperatureK = 6850f,
                 coolAmplification = 2.5f,
@@ -251,12 +229,12 @@ object StarterPresets {
         ColorProfile(
             id = ID_STOCK_BYPASS,
             name = "Stock Bypass",
-            description = "Turns FoldColorLab's color matrix off completely — pure unmodified Samsung One UI 9 output.",
+            description = "Turns FoldColorLab's color matrix off and resets Vividness to Step 0 — pure unmodified Samsung One UI 9 output.",
             category = "Stock",
             target = PanelTarget.BOTH,
             isFavorite = true,
             isPreset = true,
-            recommendedVividness = null,
+            recommendedVividness = 0,
             params = ColorCalibrationParams(isStockBypass = true)
         )
     )

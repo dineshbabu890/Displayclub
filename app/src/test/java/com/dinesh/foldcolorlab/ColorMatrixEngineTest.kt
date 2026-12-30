@@ -114,6 +114,30 @@ class ColorMatrixEngineTest {
         assertEquals(0f, b, 1e-5f)
     }
 
+    @Test
+    fun neutralReferencePresetsHaveNoRoseTintAndPreserveBlack() {
+        val neutralIds = setOf(
+            com.dinesh.foldcolorlab.data.StarterPresets.ID_ULTRA_REALISTIC,
+            com.dinesh.foldcolorlab.data.StarterPresets.ID_REAL_VIVID,
+            com.dinesh.foldcolorlab.data.StarterPresets.ID_APPLE_REFERENCE,
+            com.dinesh.foldcolorlab.data.StarterPresets.ID_NATURAL_VIVID,
+            com.dinesh.foldcolorlab.data.StarterPresets.ID_PHOTO_PRO
+        )
+        val presets = com.dinesh.foldcolorlab.data.StarterPresets.createAll().filter { it.id in neutralIds }
+        assertEquals(5, presets.size)
+        for (preset in presets) {
+            val mat = ColorMatrixEngine.compose(preset.params)
+            val (br, bg, bb) = mat.transformRgb(0f, 0f, 0f)
+            assertEquals("${preset.name} lifted black R", 0f, br, 1e-6f)
+            assertEquals("${preset.name} lifted black G", 0f, bg, 1e-6f)
+            assertEquals("${preset.name} lifted black B", 0f, bb, 1e-6f)
+
+            val (wr, wg, wb) = mat.transformRgb(1f, 1f, 1f)
+            val rgDiff = kotlin.math.abs(wr - wg)
+            assertTrue("${preset.name} has R-G tint imbalance: R=$wr G=$wg B=$wb", rgDiff < 0.025f)
+        }
+    }
+
     private fun assertMatrixEquals(expected: ColorMatrix4x4, actual: ColorMatrix4x4, delta: Float) {
         for (i in 0 until 16) {
             assertEquals("Mismatch at index $i", expected.m[i], actual.m[i], delta)

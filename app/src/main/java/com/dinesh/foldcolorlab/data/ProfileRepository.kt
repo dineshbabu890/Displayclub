@@ -15,21 +15,43 @@ class ProfileRepository(context: Context) {
 
     suspend fun loadProfiles(): List<ColorProfile> = withContext(Dispatchers.IO) {
         val seeded = StarterPresets.createAll()
+        val seededById = seeded.associateBy { it.id }
+        val prefs = loadPreferences()
         if (!profilesFile.exists()) {
             saveProfilesSync(seeded)
+            savePreferencesBlocking(prefs.copy(presetsRevision = StarterPresets.CURRENT_REVISION))
             return@withContext seeded
         }
         val raw = runCatching { profilesFile.readText() }.getOrNull().orEmpty()
         val existing = ProfileJsonCodec.decodeProfileList(raw).getOrElse {
             saveProfilesSync(seeded)
+            savePreferencesBlocking(prefs.copy(presetsRevision = StarterPresets.CURRENT_REVISION))
             return@withContext seeded
         }
+
+        val needsRevisionRefresh = prefs.presetsRevision < StarterPresets.CURRENT_REVISION
         val existingIds = existing.map { it.id }.toSet()
         val newPresets = seeded.filterNot { it.id in existingIds }
-        if (newPresets.isNotEmpty()) {
-            // Put newly introduced starter presets near the top while preserving all user profiles & edits
-            val merged = newPresets + existing
+
+        val updatedExisting = if (needsRevisionRefresh) {
+            existing.map { current ->
+                val fresh = seededById[current.id]
+                if (fresh != null && current.isPreset) {
+                    fresh.copy(isFavorite = current.isFavorite, target = current.target)
+                } else {
+                    current
+                }
+            }
+        } else {
+            existing
+        }
+
+        if (needsRevisionRefresh || newPresets.isNotEmpty()) {
+            val merged = newPresets + updatedExisting
             saveProfilesSync(merged)
+            if (needsRevisionRefresh) {
+                savePreferencesBlocking(prefs.copy(presetsRevision = StarterPresets.CURRENT_REVISION))
+            }
             merged
         } else {
             existing

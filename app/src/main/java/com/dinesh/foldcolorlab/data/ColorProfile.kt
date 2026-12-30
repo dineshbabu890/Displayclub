@@ -39,7 +39,8 @@ data class AppPreferences(
     val autoApplyVividness: Boolean = true,
     val simpleMode: Boolean = true,
     val expertOverride: Boolean = false,
-    val cmdColorDisplayEnabled: Boolean = false
+    val cmdColorDisplayEnabled: Boolean = false,
+    val presetsRevision: Int = 1
 )
 
 @Serializable
