@@ -118,6 +118,11 @@ class DisplayProfileMonitorService : Service() {
                     app.rootController.applyMatrix(check.matrix, prefs.payloadMode, prefs.useShellFallback)
                 }
             }
+            val recVivid = profile.recommendedVividness
+            if (recVivid != null && prefs.autoApplyVividness) {
+                val settings = app.samsungBackend.readCurrent()
+                app.samsungBackend.setVividness(recVivid, settings.vividnessKeyUsed)
+            }
             updateNotification("${info.panelType.label} · ${profile.name}")
         }
     }

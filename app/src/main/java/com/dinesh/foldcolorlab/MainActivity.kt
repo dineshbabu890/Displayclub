@@ -196,6 +196,7 @@ class MainActivity : ComponentActivity() {
                                             onSetAutoApplyVividness = { v ->
                                                 viewModel.updatePrefs { it.copy(autoApplyVividness = v) }
                                             },
+                                            onResetSamsungBaseline = viewModel::resetSamsungBaseline,
                                             onExportJson = viewModel::exportProfilesJson,
                                             onImportJson = viewModel::importProfilesJson
                                         )

@@ -25,9 +25,10 @@ class ProfileJsonCodecTest {
             assertEquals(original[i].params, list[i].params)
         }
         val names = list.map { it.name }.toSet()
-        assertTrue(names.contains("UltraRealistic"))
+        assertTrue(names.contains("Pure Reference"))
         assertTrue(names.contains("RealVivid"))
-        assertTrue(names.contains("Apple Reference"))
+        assertTrue(names.contains("Soft Neutral"))
+        assertTrue(names.contains("Natural Vivid"))
     }
 
     @Test

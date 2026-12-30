@@ -128,5 +128,43 @@ object AntiBlackoutGuard {
         return ColorMatrix4x4(out)
     }
 
+    data class ClippingReport(
+        val maxChannelOutput: Float,
+        val minChannelOutput: Float,
+        val hasHighlightClipping: Boolean,
+        val hasShadowClipping: Boolean
+    ) {
+        val isClean: Boolean get() = !hasHighlightClipping && !hasShadowClipping
+    }
+
+    /**
+     * Checks white and the 6 RGB/CMY unit cube corners for gamut / highlight clipping
+     * (> 1.0) or negative out-of-gamut underflow (< 0.0).
+     */
+    fun analyzeClipping(matrix: ColorMatrix4x4, tolerance: Float = 0.01f): ClippingReport {
+        val testPoints = listOf(
+            Triple(1f, 1f, 1f),
+            Triple(1f, 0f, 0f),
+            Triple(0f, 1f, 0f),
+            Triple(0f, 0f, 1f),
+            Triple(0f, 1f, 1f),
+            Triple(1f, 0f, 1f),
+            Triple(1f, 1f, 0f)
+        )
+        var maxOut = 0f
+        var minOut = 1f
+        for ((r, g, b) in testPoints) {
+            val (nr, ng, nb) = matrix.transformRgb(r, g, b)
+            maxOut = maxOf(maxOut, nr, ng, nb)
+            minOut = minOf(minOut, nr, ng, nb)
+        }
+        return ClippingReport(
+            maxChannelOutput = maxOut,
+            minChannelOutput = minOut,
+            hasHighlightClipping = maxOut > 1f + tolerance,
+            hasShadowClipping = minOut < -tolerance
+        )
+    }
+
     private fun fmt(v: Float): String = "%.2f".format(v)
 }

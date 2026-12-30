@@ -87,4 +87,15 @@ class AntiBlackoutGuardTest {
         val apply = SurfaceFlingerPayload.buildServiceCallCommand(ColorMatrix4x4.IDENTITY, PayloadMode.MAT3X4_12_COL_MAJOR)
         assertTrue(apply.startsWith("su -c 'service call SurfaceFlinger 1015 i32 1 f "))
     }
+
+    @Test
+    fun detectsHighlightAndShadowClippingForHighSaturation() {
+        val clean = AntiBlackoutGuard.analyzeClipping(ColorMatrix4x4.IDENTITY)
+        assertTrue(clean.isClean)
+
+        val clippedMat = ColorMatrixEngine.compose(ColorCalibrationParams(saturation = 1.35f, contrast = 1.05f))
+        val report = AntiBlackoutGuard.analyzeClipping(clippedMat)
+        assertTrue("Expected highlight clipping", report.hasHighlightClipping)
+        assertTrue("Expected shadow underflow", report.hasShadowClipping)
+    }
 }

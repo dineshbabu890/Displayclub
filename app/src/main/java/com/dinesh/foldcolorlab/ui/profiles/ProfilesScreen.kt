@@ -71,6 +71,7 @@ fun ProfilesScreen(
     onSetAutoSwitch: (Boolean) -> Unit,
     onSetReassert: (Boolean) -> Unit,
     onSetAutoApplyVividness: (Boolean) -> Unit,
+    onResetSamsungBaseline: () -> Unit,
     onExportJson: () -> String,
     onImportJson: (String) -> Unit
 ) {
@@ -177,6 +178,17 @@ fun ProfilesScreen(
                         Spacer(Modifier.width(4.dp))
                         Text("Restore JSON", style = MaterialTheme.typography.labelSmall)
                     }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onResetSamsungBaseline,
+                    border = BorderStroke(0.75.dp, AmoledColors.HairlineStrong),
+                    modifier = Modifier.fillMaxWidth().height(34.dp)
+                ) {
+                    Text(
+                        "Reset Samsung Baseline (Vivid + Step 0 + RGB 0/0/0)",
+                        style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.TextSecondary)
+                    )
                 }
             }
         }

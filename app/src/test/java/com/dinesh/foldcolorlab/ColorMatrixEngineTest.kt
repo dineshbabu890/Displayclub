@@ -116,15 +116,14 @@ class ColorMatrixEngineTest {
 
     @Test
     fun neutralReferencePresetsHaveNoRoseTintAndPreserveBlack() {
-        val neutralIds = setOf(
+        val exactNeutralIds = setOf(
             com.dinesh.foldcolorlab.data.StarterPresets.ID_ULTRA_REALISTIC,
             com.dinesh.foldcolorlab.data.StarterPresets.ID_REAL_VIVID,
-            com.dinesh.foldcolorlab.data.StarterPresets.ID_APPLE_REFERENCE,
             com.dinesh.foldcolorlab.data.StarterPresets.ID_NATURAL_VIVID,
             com.dinesh.foldcolorlab.data.StarterPresets.ID_PHOTO_PRO
         )
-        val presets = com.dinesh.foldcolorlab.data.StarterPresets.createAll().filter { it.id in neutralIds }
-        assertEquals(5, presets.size)
+        val presets = com.dinesh.foldcolorlab.data.StarterPresets.createAll().filter { it.id in exactNeutralIds }
+        assertEquals(4, presets.size)
         for (preset in presets) {
             val mat = ColorMatrixEngine.compose(preset.params)
             val (br, bg, bb) = mat.transformRgb(0f, 0f, 0f)
@@ -133,8 +132,10 @@ class ColorMatrixEngineTest {
             assertEquals("${preset.name} lifted black B", 0f, bb, 1e-6f)
 
             val (wr, wg, wb) = mat.transformRgb(1f, 1f, 1f)
-            val rgDiff = kotlin.math.abs(wr - wg)
-            assertTrue("${preset.name} has R-G tint imbalance: R=$wr G=$wg B=$wb", rgDiff < 0.025f)
+            assertEquals("${preset.name} white R != 1.0", 1f, wr, 1e-4f)
+            assertEquals("${preset.name} white G != 1.0", 1f, wg, 1e-4f)
+            assertEquals("${preset.name} white B != 1.0", 1f, wb, 1e-4f)
+            assertEquals("${preset.name} luminance mode must be Rec.709", LuminanceMode.REC_709, preset.params.luminanceMode)
         }
     }
 

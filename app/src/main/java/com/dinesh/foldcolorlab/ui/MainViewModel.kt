@@ -49,6 +49,7 @@ data class FoldColorLabUiState(
     val currentParams: ColorCalibrationParams = ColorCalibrationParams(isStockBypass = true),
     val currentMatrix: ColorMatrix4x4 = ColorMatrix4x4.IDENTITY,
     val whiteLuminance: Float = 1f,
+    val clippingReport: AntiBlackoutGuard.ClippingReport = AntiBlackoutGuard.ClippingReport(1f, 0f, false, false),
     val isHoldBypassActive: Boolean = false,
     val selfTestRunning: Boolean = false,
     val safetyBanner: String? = null,
@@ -209,7 +210,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         safetyBanner = validation.reason,
                         currentParams = params,
                         currentMatrix = validation.clampedFallback,
-                        whiteLuminance = computeWhiteLuminance(validation.clampedFallback)
+                        whiteLuminance = computeWhiteLuminance(validation.clampedFallback),
+                        clippingReport = AntiBlackoutGuard.analyzeClipping(validation.clampedFallback)
                     )
                 }
             }
@@ -219,7 +221,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         safetyBanner = null,
                         currentParams = params,
                         currentMatrix = validation.matrix,
-                        whiteLuminance = validation.whiteLuminance
+                        whiteLuminance = validation.whiteLuminance,
+                        clippingReport = AntiBlackoutGuard.analyzeClipping(validation.matrix)
                     )
                 }
                 liveMatrixFlow.tryEmit(validation.matrix to params)
@@ -234,7 +237,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         safetyBanner = null,
                         currentParams = params,
                         currentMatrix = validation.matrix,
-                        whiteLuminance = validation.whiteLuminance
+                        whiteLuminance = validation.whiteLuminance,
+                        clippingReport = AntiBlackoutGuard.analyzeClipping(validation.matrix)
                     )
                 }
                 liveMatrixFlow.tryEmit(validation.matrix to params)
@@ -505,6 +509,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val ok = app.samsungBackend.setWhiteBalanceRgb(r, g, b)
             toast(if (ok) "RGB WB updated ($r/$g/$b)" else "Failed (root inactive)")
+            refreshSamsungSettings()
+        }
+    }
+
+    fun resetSamsungBaseline() {
+        viewModelScope.launch {
+            val okMode = app.samsungBackend.setScreenMode(4)
+            val key = _uiState.value.samsungSettings.vividnessKeyUsed
+            val okVivid = app.samsungBackend.setVividness(0, key)
+            val okWb = app.samsungBackend.setWhiteBalanceRgb(0, 0, 0)
+            toast(
+                if (okMode && okVivid && okWb) "Samsung baseline reset: Vivid + Step 0 + WB 0/0/0"
+                else "Baseline reset partial/failed (check root)"
+            )
             refreshSamsungSettings()
         }
     }

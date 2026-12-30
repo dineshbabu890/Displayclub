@@ -4,8 +4,13 @@ import com.dinesh.foldcolorlab.color.ColorCalibrationParams
 import com.dinesh.foldcolorlab.color.LuminanceMode
 
 /**
- * Editable starter presets tailored for Samsung Galaxy Z Fold 8 (SM-F971B) OLED panels.
- * Profiles with [ColorProfile.recommendedVividness] == null leave Samsung's vividness step untouched.
+ * Editable starter presets tailored as honest starting points for Samsung Galaxy Z Fold 8 (SM-F971B).
+ * Notes:
+ * - These are global 4x4 SurfaceFlinger matrices layered on top of Samsung's active display mode
+ *   (not measured ICC profiles or 3D LUTs).
+ * - Neutral presets keep RGB gains at 1.00 / 1.00 / 1.00 with Rec. 709 luminance weighting and
+ *   contrast at 1.00 unless deliberately tuned.
+ * - Single-axis warmth/coolness avoids double-stacking Kelvin shifts with extra RGB cuts.
  */
 object StarterPresets {
 
@@ -21,13 +26,13 @@ object StarterPresets {
     const val ID_NIGHT_ANTI_BLUE = "preset-night-anti-blue"
     const val ID_VIVID_CLARITY = "preset-vivid-high-clarity"
 
-    const val CURRENT_REVISION = 3
+    const val CURRENT_REVISION = 4
 
     fun createAll(): List<ColorProfile> = listOf(
         ColorProfile(
             id = ID_ULTRA_REALISTIC,
-            name = "UltraRealistic",
-            description = "Most true-to-life colors and pure neutral D65 whites (zero pink/green cast). Tames OLED oversaturation while keeping #000000 blacks completely off.",
+            name = "Pure Reference",
+            description = "Mathematically neutral baseline (6500 K, RGB 1.00, Rec. 709, sat 1.00, scale 1.00, Vividness 0). Cleanest starting point on any panel.",
             category = "Reference",
             target = PanelTarget.BOTH,
             isFavorite = true,
@@ -37,8 +42,8 @@ object StarterPresets {
                 colorTemperatureK = 6500f,
                 redGain = 1.00f,
                 greenGain = 1.00f,
-                blueGain = 0.99f,
-                saturation = 0.86f,
+                blueGain = 1.00f,
+                saturation = 1.00f,
                 luminanceMode = LuminanceMode.REC_709,
                 contrast = 1.00f,
                 lockBlackFloor = true
@@ -47,8 +52,8 @@ object StarterPresets {
         ColorProfile(
             id = ID_REAL_VIVID,
             name = "RealVivid",
-            description = "Same dead-neutral realistic whites as UltraRealistic, paired with Samsung Vividness Step 1 for lively yet believable color.",
-            category = "Vivid",
+            description = "Neutral white baseline (6500 K, RGB 1.00, Rec. 709) with slightly restrained matrix saturation (0.98×) paired with Samsung Vividness Step 1.",
+            category = "Everyday",
             target = PanelTarget.BOTH,
             isFavorite = true,
             isPreset = true,
@@ -57,37 +62,17 @@ object StarterPresets {
                 colorTemperatureK = 6500f,
                 redGain = 1.00f,
                 greenGain = 1.00f,
-                blueGain = 0.99f,
+                blueGain = 1.00f,
                 saturation = 0.98f,
-                luminanceMode = LuminanceMode.EQUAL,
-                contrast = 1.01f,
-                lockBlackFloor = true
-            )
-        ),
-        ColorProfile(
-            id = ID_APPLE_REFERENCE,
-            name = "Apple Reference",
-            description = "Tuned like flagship iPhone Pro displays: clean neutral-warm whites (6450 K), pure grays, balanced P3-style richness, crisp contrast.",
-            category = "Apple",
-            target = PanelTarget.BOTH,
-            isFavorite = true,
-            isPreset = true,
-            recommendedVividness = 0,
-            params = ColorCalibrationParams(
-                colorTemperatureK = 6450f,
-                redGain = 1.00f,
-                greenGain = 0.995f,
-                blueGain = 0.985f,
-                saturation = 0.92f,
                 luminanceMode = LuminanceMode.REC_709,
-                contrast = 1.02f,
+                contrast = 1.00f,
                 lockBlackFloor = true
             )
         ),
         ColorProfile(
             id = ID_NATURAL_VIVID,
-            name = "Natural Whites + Controlled Vivid",
-            description = "Balanced everyday look: clean neutral whites with zero rose tint, subtle 1.06× pop, Vividness Step 0.",
+            name = "Natural Vivid",
+            description = "Neutral RGB gains (1.00) with Rec. 709 luminance and a gentle +4% matrix saturation lift, keeping Samsung Vividness at Step 0.",
             category = "Everyday",
             target = PanelTarget.BOTH,
             isFavorite = true,
@@ -96,18 +81,38 @@ object StarterPresets {
             params = ColorCalibrationParams(
                 colorTemperatureK = 6500f,
                 redGain = 1.00f,
-                greenGain = 0.995f,
-                blueGain = 0.985f,
-                saturation = 1.06f,
-                luminanceMode = LuminanceMode.EQUAL,
+                greenGain = 1.00f,
+                blueGain = 1.00f,
+                saturation = 1.04f,
+                luminanceMode = LuminanceMode.REC_709,
+                contrast = 1.00f,
+                lockBlackFloor = true
+            )
+        ),
+        ColorProfile(
+            id = ID_APPLE_REFERENCE,
+            name = "Soft Neutral",
+            description = "Subtle warm-neutral look (6450 K, RGB 1.00, Rec. 709, sat 0.92×, Vividness 0) for relaxed everyday viewing without heavy saturation.",
+            category = "Soft",
+            target = PanelTarget.BOTH,
+            isFavorite = true,
+            isPreset = true,
+            recommendedVividness = 0,
+            params = ColorCalibrationParams(
+                colorTemperatureK = 6450f,
+                redGain = 1.00f,
+                greenGain = 1.00f,
+                blueGain = 1.00f,
+                saturation = 0.92f,
+                luminanceMode = LuminanceMode.REC_709,
                 contrast = 1.00f,
                 lockBlackFloor = true
             )
         ),
         ColorProfile(
             id = ID_PHOTO_PRO,
-            name = "Photo Pro (Mastering)",
-            description = "Studio-neutral D65 calibration with restrained saturation and clean midtone contrast — great for editing photos & accurate skin tones.",
+            name = "Photo Neutral",
+            description = "Restrained saturation (0.88×, Rec. 709) on a neutral 6500 K baseline for calmer photo browsing. Not a measured mastering reference.",
             category = "Reference",
             target = PanelTarget.INNER,
             isFavorite = false,
@@ -117,119 +122,118 @@ object StarterPresets {
                 colorTemperatureK = 6500f,
                 redGain = 1.00f,
                 greenGain = 1.00f,
-                blueGain = 0.995f,
+                blueGain = 1.00f,
                 saturation = 0.88f,
                 luminanceMode = LuminanceMode.REC_709,
-                contrast = 1.03f,
+                contrast = 1.00f,
                 lockBlackFloor = true
             )
         ),
         ColorProfile(
             id = ID_WARM_CINEMA,
-            name = "Warm-Neutral Cinema",
-            description = "Calms bluish OLED whites for movies and YouTube without making grays look pink or faces look red.",
+            name = "Cinema Natural",
+            description = "Gentle single-axis warmth (6150 K, neutral RGB gains, sat 0.94×, Rec. 709) with no stacked RGB cuts or exaggerated amber.",
             category = "Cinema",
             target = PanelTarget.INNER,
             isFavorite = false,
             isPreset = true,
             recommendedVividness = 0,
             params = ColorCalibrationParams(
-                colorTemperatureK = 6000f,
+                colorTemperatureK = 6150f,
                 redGain = 1.00f,
-                greenGain = 0.99f,
-                blueGain = 0.96f,
-                saturation = 0.90f,
-                luminanceMode = LuminanceMode.REC_709,
-                contrast = 1.02f,
-                lockBlackFloor = true
-            )
-        ),
-        ColorProfile(
-            id = ID_SUNLIGHT_OUTDOOR,
-            name = "Sunlight Outdoor Punch",
-            description = "Extra crisp whites and punchy contrast with Samsung Vividness Step 2 for bright daylight readability on the Cover screen.",
-            category = "Outdoor",
-            target = PanelTarget.COVER,
-            isFavorite = false,
-            isPreset = true,
-            recommendedVividness = 2,
-            params = ColorCalibrationParams(
-                colorTemperatureK = 7000f,
-                coolAmplification = 2.0f,
-                redGain = 0.99f,
-                greenGain = 0.99f,
+                greenGain = 1.00f,
                 blueGain = 1.00f,
-                saturation = 1.12f,
-                luminanceMode = LuminanceMode.EQUAL,
-                contrast = 1.06f,
+                saturation = 0.94f,
+                luminanceMode = LuminanceMode.REC_709,
+                contrast = 1.00f,
                 lockBlackFloor = true
             )
         ),
         ColorProfile(
             id = ID_PAPER_READER,
-            name = "AMOLED Paper Reader",
-            description = "Soft, low-saturation warm tone (4600 K) for comfortable long reading sessions on the unfolded 7.6\" display.",
+            name = "Warm Reader",
+            description = "Balanced warm reading look (5400 K, neutral RGB gains, sat 0.82×, Vividness 0) — softer on eyes without turning orange or dim.",
             category = "Reading",
             target = PanelTarget.INNER,
             isFavorite = false,
             isPreset = true,
             recommendedVividness = 0,
             params = ColorCalibrationParams(
-                colorTemperatureK = 4600f,
+                colorTemperatureK = 5400f,
                 redGain = 1.00f,
-                greenGain = 0.94f,
-                blueGain = 0.84f,
-                saturation = 0.65f,
+                greenGain = 1.00f,
+                blueGain = 1.00f,
+                saturation = 0.82f,
                 luminanceMode = LuminanceMode.REC_709,
-                contrast = 0.95f,
+                contrast = 1.00f,
                 lockBlackFloor = true
             )
         ),
         ColorProfile(
             id = ID_NIGHT_ANTI_BLUE,
-            name = "Night Anti-Blue",
-            description = "Warm amber tone that cuts harsh blue light in bed while keeping #000000 OLED pixels off.",
+            name = "Night Comfort",
+            description = "Controlled warm evening profile (4800 K, neutral RGB gains, sat 0.90×, Vividness 0) — reduces blue output without extreme amber.",
             category = "Night",
             target = PanelTarget.BOTH,
             isFavorite = false,
             isPreset = true,
             recommendedVividness = 0,
             params = ColorCalibrationParams(
-                colorTemperatureK = 3900f,
-                redGain = 1.0f,
-                greenGain = 0.90f,
-                blueGain = 0.72f,
+                colorTemperatureK = 4800f,
+                redGain = 1.00f,
+                greenGain = 1.00f,
+                blueGain = 1.00f,
                 saturation = 0.90f,
                 luminanceMode = LuminanceMode.REC_709,
-                contrast = 0.96f,
+                contrast = 1.00f,
+                lockBlackFloor = true
+            )
+        ),
+        ColorProfile(
+            id = ID_SUNLIGHT_OUTDOOR,
+            name = "Cool Vivid",
+            description = "Cooler white (6800 K, modest 1.25× cool scaling) with Vividness Step 1 and 1.05× saturation. Does not increase hardware peak brightness.",
+            category = "Vivid",
+            target = PanelTarget.COVER,
+            isFavorite = false,
+            isPreset = true,
+            recommendedVividness = 1,
+            params = ColorCalibrationParams(
+                colorTemperatureK = 6800f,
+                coolAmplification = 1.25f,
+                redGain = 1.00f,
+                greenGain = 1.00f,
+                blueGain = 1.00f,
+                saturation = 1.05f,
+                luminanceMode = LuminanceMode.REC_709,
+                contrast = 1.00f,
                 lockBlackFloor = true
             )
         ),
         ColorProfile(
             id = ID_VIVID_CLARITY,
-            name = "Vivid High-Clarity",
-            description = "Cool, crisp whites and boosted saturation with Vividness Step 2 and zero black lift for punchy wallpapers and games.",
+            name = "Vivid Punch",
+            description = "Optional high-saturation look (6500 K, sat 1.12×, Vividness Step 2) for games and wallpapers. May clip strongly saturated primaries.",
             category = "Vivid",
             target = PanelTarget.COVER,
             isFavorite = false,
             isPreset = true,
             recommendedVividness = 2,
             params = ColorCalibrationParams(
-                colorTemperatureK = 6850f,
-                coolAmplification = 2.5f,
-                redGain = 0.98f,
-                greenGain = 0.98f,
-                blueGain = 1.0f,
-                saturation = 1.24f,
-                luminanceMode = LuminanceMode.EQUAL,
-                contrast = 1.04f,
+                colorTemperatureK = 6500f,
+                redGain = 1.00f,
+                greenGain = 1.00f,
+                blueGain = 1.00f,
+                saturation = 1.12f,
+                luminanceMode = LuminanceMode.REC_709,
+                contrast = 1.00f,
                 lockBlackFloor = true
             )
         ),
         ColorProfile(
             id = ID_STOCK_BYPASS,
             name = "Stock Bypass",
-            description = "Turns FoldColorLab's color matrix off and resets Vividness to Step 0 — pure unmodified Samsung One UI 9 output.",
+            description = "Disables FoldColorLab's SurfaceFlinger 1015 matrix and sets Samsung Vividness to Step 0.",
             category = "Stock",
             target = PanelTarget.BOTH,
             isFavorite = true,

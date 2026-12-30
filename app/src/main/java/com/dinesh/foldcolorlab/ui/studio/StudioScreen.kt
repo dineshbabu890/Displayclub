@@ -206,10 +206,11 @@ private fun QuickPresetsCard(
         ) {
             quickList.forEach { profile ->
                 val selected = profile.id == activeId
-                val shortLabel = when {
-                    profile.name.startsWith("Natural Whites") -> "Natural Vivid"
-                    profile.name == "Apple Reference" -> "Apple"
-                    profile.name == "Stock Bypass" -> "Stock"
+                val shortLabel = when (profile.name) {
+                    "Pure Reference" -> "Reference"
+                    "Soft Neutral" -> "Soft"
+                    "Natural Vivid" -> "Natural+"
+                    "Stock Bypass" -> "Stock"
                     else -> profile.name
                 }
                 HairlineChip(
@@ -318,8 +319,8 @@ private fun SimpleTuneCard(
         )
         Spacer(Modifier.height(8.dp))
         PrecisionSlider(
-            label = "Contrast (Blacks Stay Off)",
-            helperText = "Left = softer shadows · Right = crisper punch (#000000 stays true black)",
+            label = "Output Scale (Blacks Stay Off)",
+            helperText = "Scales non-black brightness linearly while keeping #000000 pixels off",
             value = params.contrast,
             valueRange = 0.80f..1.25f,
             formattedValue = "${(params.contrast * 100).toInt()}%",
@@ -401,9 +402,17 @@ private fun LiveColorPreviewCard(
             else if (state.currentParams.isStockBypass) "Currently Showing · Stock Samsung"
             else "Live Preview · Brightness ${(state.whiteLuminance * 100).toInt()}%",
             trailing = {
+                val clip = state.clippingReport
+                val label = when {
+                    clip.hasHighlightClipping -> "Clip >100% (${(clip.maxChannelOutput * 100).toInt()}%)"
+                    clip.hasShadowClipping -> "Underflow <0%"
+                    else -> "Gamut Clean · V${state.samsungSettings.vividnessIntensity ?: "?"}"
+                }
                 Text(
-                    text = "Samsung Vividness ${state.samsungSettings.vividnessIntensity ?: "?"}",
-                    style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.TextSecondary)
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = if (clip.isClean) AmoledColors.TextSecondary else AmoledColors.Caution
+                    )
                 )
             }
         )
@@ -704,7 +713,8 @@ private fun ContrastBlackFloorCard(
             }
         )
         PrecisionSlider(
-            label = "Contrast",
+            label = if (params.lockBlackFloor) "Output Scale (Linear Gain)" else "Midpoint Contrast",
+            helperText = if (params.lockBlackFloor) "Rout = Rin × C so pure #000000 stays off" else "Pivots around 50% mid-gray",
             value = params.contrast,
             valueRange = 0.5f..1.5f,
             formattedValue = "${"%.2f".format(Locale.US, params.contrast)}×",
