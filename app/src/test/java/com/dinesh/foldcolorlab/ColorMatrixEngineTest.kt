@@ -1,0 +1,122 @@
+package com.dinesh.foldcolorlab
+
+import com.dinesh.foldcolorlab.color.ColorCalibrationParams
+import com.dinesh.foldcolorlab.color.ColorMatrix4x4
+import com.dinesh.foldcolorlab.color.ColorMatrixEngine
+import com.dinesh.foldcolorlab.color.LuminanceMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ColorMatrixEngineTest {
+
+    @Test
+    fun defaultParamsProduceExactIdentity() {
+        val matrix = ColorMatrixEngine.compose(ColorCalibrationParams())
+        assertMatrixEquals(ColorMatrix4x4.IDENTITY, matrix, 1e-6f)
+    }
+
+    @Test
+    fun d65TemperatureIsExactIdentity() {
+        val (r, g, b) = ColorMatrixEngine.temperatureGains(6500f, coolAmplification = 2.5f)
+        assertEquals(1f, r, 1e-6f)
+        assertEquals(1f, g, 1e-6f)
+        assertEquals(1f, b, 1e-6f)
+
+        val tempMat = ColorMatrixEngine.temperatureMatrix(6500f, 2.5f)
+        assertMatrixEquals(ColorMatrix4x4.IDENTITY, tempMat, 1e-6f)
+    }
+
+    @Test
+    fun coolTemperatureAmplifiesCleanBlueDeviation() {
+        val (r1, g1, b1) = ColorMatrixEngine.temperatureGains(8500f, coolAmplification = 1.0f)
+        val (r2, g2, b2) = ColorMatrixEngine.temperatureGains(8500f, coolAmplification = 2.5f)
+        // Blue stays normalized at 1.0 while amplified cool pulls R/G lower for crisp cool white
+        assertEquals(1f, b1, 1e-4f)
+        assertEquals(1f, b2, 1e-4f)
+        assertTrue("Expected amplified cool R ($r2) < unamplified R ($r1)", r2 < r1)
+        assertTrue("Expected amplified cool G ($g2) <= unamplified G ($g1)", g2 <= g1)
+    }
+
+    @Test
+    fun warmTemperatureReducesBlueBelowRed() {
+        val (r, g, b) = ColorMatrixEngine.temperatureGains(3500f)
+        assertEquals(1f, r, 1e-4f)
+        assertTrue(g < r)
+        assertTrue(b < g)
+    }
+
+    @Test
+    fun blackFloorLockPreservesPureBlackEvenWithContrastAndOffsets() {
+        val params = ColorCalibrationParams(
+            colorTemperatureK = 5000f,
+            redGain = 1.1f,
+            greenGain = 0.95f,
+            blueGain = 0.9f,
+            rFromG = 0.05f,
+            saturation = 1.3f,
+            contrast = 1.25f,
+            lockBlackFloor = true,
+            redOffset = 0.15f,
+            greenOffset = 0.15f,
+            blueOffset = 0.15f
+        )
+        val matrix = ColorMatrixEngine.compose(params)
+        val (outR, outG, outB) = matrix.transformRgb(0f, 0f, 0f)
+        assertEquals(0f, outR, 1e-6f)
+        assertEquals(0f, outG, 1e-6f)
+        assertEquals(0f, outB, 1e-6f)
+    }
+
+    @Test
+    fun unlockedBlackFloorShiftsBlack() {
+        val params = ColorCalibrationParams(
+            lockBlackFloor = false,
+            redOffset = 0.05f,
+            greenOffset = 0.02f,
+            blueOffset = 0.0f
+        )
+        val matrix = ColorMatrixEngine.compose(params)
+        val (outR, outG, outB) = matrix.transformRgb(0f, 0f, 0f)
+        assertEquals(0.05f, outR, 1e-6f)
+        assertEquals(0.02f, outG, 1e-6f)
+        assertEquals(0f, outB, 1e-6f)
+    }
+
+    @Test
+    fun saturationModesAtZeroProduceMatchingGrayscaleWeights() {
+        val rec = ColorMatrixEngine.saturationMatrix(0f, LuminanceMode.REC_709)
+        val (rr, rg, rb) = rec.transformRgb(1f, 0f, 0f)
+        assertEquals(0.2126f, rr, 1e-5f)
+        assertEquals(0.2126f, rg, 1e-5f)
+        assertEquals(0.2126f, rb, 1e-5f)
+
+        val eq = ColorMatrixEngine.saturationMatrix(0f, LuminanceMode.EQUAL)
+        val (er, eg, eb) = eq.transformRgb(1f, 0f, 0f)
+        assertEquals(1f / 3f, er, 1e-5f)
+        assertEquals(1f / 3f, eg, 1e-5f)
+        assertEquals(1f / 3f, eb, 1e-5f)
+    }
+
+    @Test
+    fun matrixMultiplicationOrderAppliesGainBeforeMixer() {
+        val params = ColorCalibrationParams(
+            redGain = 0.5f,
+            greenGain = 1.0f,
+            blueGain = 1.0f,
+            gFromR = 0.4f
+        )
+        val matrix = ColorMatrixEngine.compose(params)
+        // Input (1, 0, 0) -> after gain (0.5, 0, 0) -> after mixer (0.5, 0.2, 0)
+        val (r, g, b) = matrix.transformRgb(1f, 0f, 0f)
+        assertEquals(0.5f, r, 1e-5f)
+        assertEquals(0.2f, g, 1e-5f)
+        assertEquals(0f, b, 1e-5f)
+    }
+
+    private fun assertMatrixEquals(expected: ColorMatrix4x4, actual: ColorMatrix4x4, delta: Float) {
+        for (i in 0 until 16) {
+            assertEquals("Mismatch at index $i", expected.m[i], actual.m[i], delta)
+        }
+    }
+}

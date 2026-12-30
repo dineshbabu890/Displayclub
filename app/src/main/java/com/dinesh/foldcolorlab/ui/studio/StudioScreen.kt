@@ -1,0 +1,580 @@
+package com.dinesh.foldcolorlab.ui.studio
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
+import com.dinesh.foldcolorlab.color.ColorCalibrationParams
+import com.dinesh.foldcolorlab.color.LuminanceMode
+import com.dinesh.foldcolorlab.data.PanelTarget
+import com.dinesh.foldcolorlab.ui.FoldColorLabUiState
+import com.dinesh.foldcolorlab.ui.components.HairlineCard
+import com.dinesh.foldcolorlab.ui.components.HairlineChip
+import com.dinesh.foldcolorlab.ui.components.PrecisionSlider
+import com.dinesh.foldcolorlab.ui.components.SectionHeader
+import com.dinesh.foldcolorlab.ui.theme.AmoledColors
+import java.util.Locale
+
+@Composable
+fun StudioScreen(
+    state: FoldColorLabUiState,
+    onUpdateParams: ((ColorCalibrationParams) -> ColorCalibrationParams) -> Unit,
+    onResetIdentity: () -> Unit,
+    onSaveAsProfile: (String, String, PanelTarget) -> Unit,
+    onOpenPatterns: () -> Unit,
+    onToggleLinked: (Boolean) -> Unit
+) {
+    val isInnerWide = LocalConfiguration.current.screenWidthDp >= 600
+    var showSaveDialog by remember { mutableStateOf(false) }
+
+    val params = state.currentParams
+
+    if (isInnerWide) {
+        // Spacious 2-pane studio layout for unfolded Inner (~7.6") display
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            LazyColumn(
+                modifier = Modifier.weight(1.15f),
+                contentPadding = PaddingValues(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item { PanelStatusCard(state, onToggleLinked, onOpenPatterns) }
+                item { TemperatureCard(params, onUpdateParams) }
+                item { RgbGainCard(params, onUpdateParams) }
+                item { SaturationCard(params, onUpdateParams) }
+                item { ContrastBlackFloorCard(params, onUpdateParams) }
+            }
+            LazyColumn(
+                modifier = Modifier.weight(0.85f),
+                contentPadding = PaddingValues(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item { LiveColorPreviewCard(state, onResetIdentity) { showSaveDialog = true } }
+                item { CrossChannelMixerCard(params, onUpdateParams) }
+                state.safetyBanner?.let { msg ->
+                    item { SafetyBannerCard(msg) }
+                }
+            }
+        }
+    } else {
+        // Compact single-column layout for folded Cover (~5.5") display
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item { PanelStatusCard(state, onToggleLinked, onOpenPatterns) }
+            state.safetyBanner?.let { msg ->
+                item { SafetyBannerCard(msg) }
+            }
+            item { LiveColorPreviewCard(state, onResetIdentity) { showSaveDialog = true } }
+            item { TemperatureCard(params, onUpdateParams) }
+            item { RgbGainCard(params, onUpdateParams) }
+            item { SaturationCard(params, onUpdateParams) }
+            item { CrossChannelMixerCard(params, onUpdateParams) }
+            item { ContrastBlackFloorCard(params, onUpdateParams) }
+            item { Spacer(Modifier.height(12.dp)) }
+        }
+    }
+
+    if (showSaveDialog) {
+        SaveProfileDialog(
+            defaultTarget = state.activePanel.panelType,
+            onDismiss = { showSaveDialog = false },
+            onSave = { name, desc, target ->
+                onSaveAsProfile(name, desc, target)
+                showSaveDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun PanelStatusCard(
+    state: FoldColorLabUiState,
+    onToggleLinked: (Boolean) -> Unit,
+    onOpenPatterns: () -> Unit
+) {
+    HairlineCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Active Panel: ${state.activePanel.label}",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = if (state.prefs.linkedPanels) "Linked: Cover & Inner share profile"
+                    else "Split: Independent Cover ↔ Inner profiles",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            OutlinedButton(
+                onClick = onOpenPatterns,
+                border = BorderStroke(0.75.dp, AmoledColors.Accent),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.height(34.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.GridView,
+                    contentDescription = null,
+                    tint = AmoledColors.Accent,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text("Patterns", style = MaterialTheme.typography.labelMedium.copy(color = AmoledColors.Accent))
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HairlineChip(
+                text = "Linked Both",
+                selected = state.prefs.linkedPanels,
+                onClick = { onToggleLinked(true) },
+                modifier = Modifier.weight(1f)
+            )
+            HairlineChip(
+                text = "Split Cover / Inner",
+                selected = !state.prefs.linkedPanels,
+                onClick = { onToggleLinked(false) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveColorPreviewCard(
+    state: FoldColorLabUiState,
+    onResetIdentity: () -> Unit,
+    onOpenSave: () -> Unit
+) {
+    HairlineCard {
+        SectionHeader(
+            title = if (state.currentParams.isStockBypass) "Status · Stock Bypass (1015 i32 0)"
+            else "Live Matrix Output · Y=${"%.2f".format(Locale.US, state.whiteLuminance)}",
+            trailing = {
+                Text(
+                    text = state.prefs.payloadMode.let { if (it.floatCount == 16) "MAT4·16" else "3×4·12" },
+                    style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.Accent)
+                )
+            }
+        )
+        // Quick visual reference strip on pure #000000
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(26.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .border(0.5.dp, AmoledColors.Hairline),
+            horizontalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
+            Box(Modifier.weight(1f).fillMaxSize().background(Color.Black))
+            Box(Modifier.weight(1f).fillMaxSize().background(Color(0xFF0A0A0A)))
+            Box(Modifier.weight(1f).fillMaxSize().background(Color(0xFF808080)))
+            Box(Modifier.weight(1f).fillMaxSize().background(Color.White))
+            Box(Modifier.weight(1f).fillMaxSize().background(AmoledColors.ChannelR))
+            Box(Modifier.weight(1f).fillMaxSize().background(AmoledColors.ChannelG))
+            Box(Modifier.weight(1f).fillMaxSize().background(AmoledColors.ChannelB))
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = onResetIdentity,
+                border = BorderStroke(0.75.dp, AmoledColors.HairlineStrong),
+                modifier = Modifier.weight(1f).height(36.dp)
+            ) {
+                Icon(Icons.Rounded.RestartAlt, null, tint = AmoledColors.TextPrimary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Identity", style = MaterialTheme.typography.labelMedium)
+            }
+            Button(
+                onClick = onOpenSave,
+                colors = ButtonDefaults.buttonColors(containerColor = AmoledColors.Accent),
+                modifier = Modifier.weight(1f).height(36.dp)
+            ) {
+                Icon(Icons.Rounded.BookmarkAdd, null, tint = AmoledColors.Black, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Save Profile", style = MaterialTheme.typography.labelMedium.copy(color = AmoledColors.Black))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TemperatureCard(
+    params: ColorCalibrationParams,
+    onUpdateParams: ((ColorCalibrationParams) -> ColorCalibrationParams) -> Unit
+) {
+    HairlineCard {
+        SectionHeader("Color Temperature (D65 Normalized)")
+        PrecisionSlider(
+            label = "Kelvin (1000–10000 K)",
+            value = params.colorTemperatureK,
+            valueRange = 1000f..10000f,
+            formattedValue = "${params.colorTemperatureK.toInt()} K",
+            defaultValue = 6500f,
+            onValueChange = { v -> onUpdateParams { it.copy(colorTemperatureK = v, useRawMatrix = false) } }
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFFFF8833), Color(0xFFFFFFFF), Color(0xFF9AC5FF))
+                    )
+                )
+        )
+        Spacer(Modifier.height(10.dp))
+        PrecisionSlider(
+            label = "Cool-Side Amplification (>6500 K)",
+            value = params.coolAmplification,
+            valueRange = 1.0f..3.5f,
+            formattedValue = "${"%.2f".format(Locale.US, params.coolAmplification)}×",
+            defaultValue = 2.5f,
+            accentColor = Color(0xFF7DD3FC),
+            onValueChange = { v -> onUpdateParams { it.copy(coolAmplification = v, useRawMatrix = false) } }
+        )
+    }
+}
+
+@Composable
+private fun RgbGainCard(
+    params: ColorCalibrationParams,
+    onUpdateParams: ((ColorCalibrationParams) -> ColorCalibrationParams) -> Unit
+) {
+    HairlineCard {
+        SectionHeader("Fine RGB Channel Gains")
+        PrecisionSlider(
+            label = "Red Gain",
+            value = params.redGain,
+            valueRange = 0.25f..1.5f,
+            formattedValue = "%.3f".format(Locale.US, params.redGain),
+            defaultValue = 1f,
+            accentColor = AmoledColors.ChannelR,
+            onValueChange = { v -> onUpdateParams { it.copy(redGain = v, useRawMatrix = false) } }
+        )
+        PrecisionSlider(
+            label = "Green Gain",
+            value = params.greenGain,
+            valueRange = 0.25f..1.5f,
+            formattedValue = "%.3f".format(Locale.US, params.greenGain),
+            defaultValue = 1f,
+            accentColor = AmoledColors.ChannelG,
+            onValueChange = { v -> onUpdateParams { it.copy(greenGain = v, useRawMatrix = false) } }
+        )
+        PrecisionSlider(
+            label = "Blue Gain",
+            value = params.blueGain,
+            valueRange = 0.25f..1.5f,
+            formattedValue = "%.3f".format(Locale.US, params.blueGain),
+            defaultValue = 1f,
+            accentColor = AmoledColors.ChannelB,
+            onValueChange = { v -> onUpdateParams { it.copy(blueGain = v, useRawMatrix = false) } }
+        )
+    }
+}
+
+@Composable
+private fun SaturationCard(
+    params: ColorCalibrationParams,
+    onUpdateParams: ((ColorCalibrationParams) -> ColorCalibrationParams) -> Unit
+) {
+    HairlineCard {
+        SectionHeader("Saturation (Matrix-Native)")
+        PrecisionSlider(
+            label = "Saturation",
+            value = params.saturation,
+            valueRange = 0.0f..2.0f,
+            formattedValue = "${"%.2f".format(Locale.US, params.saturation)}×",
+            defaultValue = 1f,
+            onValueChange = { v -> onUpdateParams { it.copy(saturation = v, useRawMatrix = false) } }
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LuminanceMode.entries.forEach { mode ->
+                HairlineChip(
+                    text = mode.label,
+                    selected = params.luminanceMode == mode,
+                    onClick = { onUpdateParams { it.copy(luminanceMode = mode, useRawMatrix = false) } },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CrossChannelMixerCard(
+    params: ColorCalibrationParams,
+    onUpdateParams: ((ColorCalibrationParams) -> ColorCalibrationParams) -> Unit
+) {
+    HairlineCard {
+        SectionHeader("3×3 Cross-Channel Color Mixer")
+        Text(
+            text = "Cancel OLED green/magenta/red casts that 1D RGB sliders cannot fix.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        PrecisionSlider(
+            label = "R ← G",
+            value = params.rFromG,
+            valueRange = -0.5f..0.5f,
+            formattedValue = "%+.3f".format(Locale.US, params.rFromG),
+            defaultValue = 0f,
+            accentColor = AmoledColors.ChannelR,
+            onValueChange = { v -> onUpdateParams { it.copy(rFromG = v, useRawMatrix = false) } }
+        )
+        PrecisionSlider(
+            label = "R ← B",
+            value = params.rFromB,
+            valueRange = -0.5f..0.5f,
+            formattedValue = "%+.3f".format(Locale.US, params.rFromB),
+            defaultValue = 0f,
+            accentColor = AmoledColors.ChannelR,
+            onValueChange = { v -> onUpdateParams { it.copy(rFromB = v, useRawMatrix = false) } }
+        )
+        PrecisionSlider(
+            label = "G ← R",
+            value = params.gFromR,
+            valueRange = -0.5f..0.5f,
+            formattedValue = "%+.3f".format(Locale.US, params.gFromR),
+            defaultValue = 0f,
+            accentColor = AmoledColors.ChannelG,
+            onValueChange = { v -> onUpdateParams { it.copy(gFromR = v, useRawMatrix = false) } }
+        )
+        PrecisionSlider(
+            label = "G ← B",
+            value = params.gFromB,
+            valueRange = -0.5f..0.5f,
+            formattedValue = "%+.3f".format(Locale.US, params.gFromB),
+            defaultValue = 0f,
+            accentColor = AmoledColors.ChannelG,
+            onValueChange = { v -> onUpdateParams { it.copy(gFromB = v, useRawMatrix = false) } }
+        )
+        PrecisionSlider(
+            label = "B ← R",
+            value = params.bFromR,
+            valueRange = -0.5f..0.5f,
+            formattedValue = "%+.3f".format(Locale.US, params.bFromR),
+            defaultValue = 0f,
+            accentColor = AmoledColors.ChannelB,
+            onValueChange = { v -> onUpdateParams { it.copy(bFromR = v, useRawMatrix = false) } }
+        )
+        PrecisionSlider(
+            label = "B ← G",
+            value = params.bFromG,
+            valueRange = -0.5f..0.5f,
+            formattedValue = "%+.3f".format(Locale.US, params.bFromG),
+            defaultValue = 0f,
+            accentColor = AmoledColors.ChannelB,
+            onValueChange = { v -> onUpdateParams { it.copy(bFromG = v, useRawMatrix = false) } }
+        )
+    }
+}
+
+@Composable
+private fun ContrastBlackFloorCard(
+    params: ColorCalibrationParams,
+    onUpdateParams: ((ColorCalibrationParams) -> ColorCalibrationParams) -> Unit
+) {
+    HairlineCard {
+        SectionHeader(
+            title = "Contrast & Black-Floor Offset",
+            trailing = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.clickable {
+                        onUpdateParams {
+                            it.copy(
+                                lockBlackFloor = !it.lockBlackFloor,
+                                redOffset = if (!it.lockBlackFloor) 0f else it.redOffset,
+                                greenOffset = if (!it.lockBlackFloor) 0f else it.greenOffset,
+                                blueOffset = if (!it.lockBlackFloor) 0f else it.blueOffset
+                            )
+                        }
+                    }
+                ) {
+                    Icon(
+                        if (params.lockBlackFloor) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                        contentDescription = null,
+                        tint = if (params.lockBlackFloor) AmoledColors.Success else AmoledColors.Caution,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = if (params.lockBlackFloor) "#000000 Locked" else "Unlocked",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = if (params.lockBlackFloor) AmoledColors.Success else AmoledColors.Caution
+                        )
+                    )
+                }
+            }
+        )
+        PrecisionSlider(
+            label = "Contrast",
+            value = params.contrast,
+            valueRange = 0.5f..1.5f,
+            formattedValue = "${"%.2f".format(Locale.US, params.contrast)}×",
+            defaultValue = 1f,
+            onValueChange = { v -> onUpdateParams { it.copy(contrast = v, useRawMatrix = false) } }
+        )
+        if (!params.lockBlackFloor) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Warning: Non-zero offsets light up AMOLED black pixels.",
+                style = MaterialTheme.typography.bodySmall.copy(color = AmoledColors.Caution)
+            )
+            PrecisionSlider(
+                label = "Red Offset",
+                value = params.redOffset,
+                valueRange = -0.25f..0.25f,
+                formattedValue = "%+.3f".format(Locale.US, params.redOffset),
+                defaultValue = 0f,
+                accentColor = AmoledColors.ChannelR,
+                onValueChange = { v -> onUpdateParams { it.copy(redOffset = v, useRawMatrix = false) } }
+            )
+            PrecisionSlider(
+                label = "Green Offset",
+                value = params.greenOffset,
+                valueRange = -0.25f..0.25f,
+                formattedValue = "%+.3f".format(Locale.US, params.greenOffset),
+                defaultValue = 0f,
+                accentColor = AmoledColors.ChannelG,
+                onValueChange = { v -> onUpdateParams { it.copy(greenOffset = v, useRawMatrix = false) } }
+            )
+            PrecisionSlider(
+                label = "Blue Offset",
+                value = params.blueOffset,
+                valueRange = -0.25f..0.25f,
+                formattedValue = "%+.3f".format(Locale.US, params.blueOffset),
+                defaultValue = 0f,
+                accentColor = AmoledColors.ChannelB,
+                onValueChange = { v -> onUpdateParams { it.copy(blueOffset = v, useRawMatrix = false) } }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SafetyBannerCard(message: String) {
+    HairlineCard(borderColor = AmoledColors.Danger.copy(alpha = 0.7f)) {
+        Text(
+            text = "ANTI-BLACKOUT GUARD",
+            style = MaterialTheme.typography.labelSmall.copy(color = AmoledColors.Danger)
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(text = message, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun SaveProfileDialog(
+    defaultTarget: PanelTarget,
+    onDismiss: () -> Unit,
+    onSave: (String, String, PanelTarget) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var desc by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf(defaultTarget) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AmoledColors.CardBg,
+        title = { Text("Save Profile") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Profile Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = desc,
+                    onValueChange = { desc = it },
+                    label = { Text("Notes (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PanelTarget.entries.forEach { t ->
+                        HairlineChip(
+                            text = t.label,
+                            selected = target == t,
+                            onClick = { target = t },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name, desc, target) },
+                enabled = name.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = AmoledColors.Accent)
+            ) {
+                Text("Save", color = AmoledColors.Black)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = AmoledColors.TextSecondary)
+            }
+        }
+    )
+}
