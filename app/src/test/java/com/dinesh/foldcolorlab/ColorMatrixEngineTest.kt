@@ -115,15 +115,31 @@ class ColorMatrixEngineTest {
     }
 
     @Test
+    fun coolTemperatureIsMonotonicAndMagentaFree() {
+        var prevR = 1f
+        var prevG = 1f
+        for (k in 6500..10000 step 100) {
+            val (r, g, b) = ColorMatrixEngine.temperatureGains(k.toFloat(), coolAmplification = 2.5f)
+            assertEquals("Blue must stay normalized at ${k}K", 1f, b, 1e-6f)
+            assertTrue("Green dipped below red (magenta tint) at ${k}K: R=$r G=$g", g >= r - 1e-6f)
+            assertTrue("Red not monotonic at ${k}K: $r > $prevR", r <= prevR + 1e-6f)
+            assertTrue("Green not monotonic at ${k}K: $g > $prevG", g <= prevG + 1e-6f)
+            prevR = r
+            prevG = g
+        }
+    }
+
+    @Test
     fun neutralReferencePresetsHaveNoRoseTintAndPreserveBlack() {
         val exactNeutralIds = setOf(
             com.dinesh.foldcolorlab.data.StarterPresets.ID_ULTRA_REALISTIC,
+            com.dinesh.foldcolorlab.data.StarterPresets.ID_V2_REFERENCE_NATURAL,
             com.dinesh.foldcolorlab.data.StarterPresets.ID_REAL_VIVID,
             com.dinesh.foldcolorlab.data.StarterPresets.ID_NATURAL_VIVID,
             com.dinesh.foldcolorlab.data.StarterPresets.ID_PHOTO_PRO
         )
         val presets = com.dinesh.foldcolorlab.data.StarterPresets.createAll().filter { it.id in exactNeutralIds }
-        assertEquals(4, presets.size)
+        assertEquals(5, presets.size)
         for (preset in presets) {
             val mat = ColorMatrixEngine.compose(preset.params)
             val (br, bg, bb) = mat.transformRgb(0f, 0f, 0f)

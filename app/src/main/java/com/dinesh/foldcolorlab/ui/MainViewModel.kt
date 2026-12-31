@@ -494,12 +494,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             app.repository.savePreferences(prefs)
-            val stockProfile = _uiState.value.profiles.firstOrNull { it.id == StarterPresets.ID_STOCK_BYPASS }
-            // Stock Bypass includes Samsung Vividness Step 0. Apply it only after
-            // the SurfaceFlinger clear succeeds; the original Samsung baseline was
-            // captured before the app's first managed change.
-            if (cleared && stockProfile != null) applyRecommendedVividness(stockProfile, prefs)
-            toast(if (cleared) "DisplayClub matrix cleared (SurfaceFlinger bypass)" else "Panic reset failed — check root access")
+            val baseline = prefs.samsungBaseline
+            val baselineVivid = baseline?.vividnessIntensity
+            if (cleared && baselineVivid != null) {
+                app.samsungBackend.setVividness(baselineVivid, baseline.vividnessKeyUsed)
+                refreshSamsungSettings()
+            }
+            val msg = when {
+                !cleared -> "Panic reset failed — check root access"
+                baselineVivid != null -> "Matrix cleared · restored Vividness Step $baselineVivid"
+                else -> "DisplayClub matrix cleared (Vividness left unchanged)"
+            }
+            toast(msg)
         }
     }
 

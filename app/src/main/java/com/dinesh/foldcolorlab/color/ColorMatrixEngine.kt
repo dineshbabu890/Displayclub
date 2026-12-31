@@ -48,26 +48,34 @@ object ColorMatrixEngine {
     }
 
     /**
-     * Tanner Helland blackbody approximation normalized so D65 (6500K) is exact (1, 1, 1).
-     * Amplifies cool-side deviation (> 6500K) by [coolAmplification] (~2.5x) so cool whites
-     * stay clean blue without muddying.
+     * Color temperature white-balance gains normalized so D65 (6500 K) is exact (1, 1, 1).
+     *
+     * Warm side (<= 6500 K): Tanner Helland blackbody approximation normalized at 6500 K.
+     * Cool side (> 6500 K): Smooth monotonic curve anchored to D65 with NO piecewise kink at
+     * 6600 K, guaranteeing R <= G <= B == 1.0 so cool whites stay clean blue with zero magenta tint.
      */
     fun temperatureGains(kelvin: Float, coolAmplification: Float = 2.5f): Triple<Float, Float, Float> {
         val clamped = kelvin.coerceIn(MIN_KELVIN, MAX_KELVIN)
         if (clamped == D65_KELVIN) return Triple(1f, 1f, 1f)
 
+        if (clamped > D65_KELVIN) {
+            // Smooth normalized fraction 0..1 across 6500K..10000K (sub-linear so small steps feel gentle)
+            val t = ((clamped - D65_KELVIN) / (MAX_KELVIN - D65_KELVIN)).coerceIn(0f, 1f)
+            val amp = coolAmplification.coerceIn(1f, 3.5f)
+            // Anchor monotonic Planckian-like cool shift: at 10000K, red drops ~0.18*amp*0.55 and green ~0.09*amp*0.55
+            val redDrop = (0.14f * t * amp).coerceIn(0f, 0.45f)
+            val greenDrop = (0.065f * t * amp).coerceIn(0f, 0.28f)
+            val r = (1f - redDrop).coerceIn(0.20f, 1f)
+            val g = (1f - greenDrop).coerceIn(r, 1f)
+            return Triple(r, g, 1f)
+        }
+
         val (rawR, rawG, rawB) = tannerHellandRgb(clamped)
         val (d65R, d65G, d65B) = tannerHellandRgb(D65_KELVIN)
 
-        var r = rawR / d65R
-        var g = rawG / d65G
-        var b = rawB / d65B
-
-        if (clamped > D65_KELVIN) {
-            r = (1f + (r - 1f) * coolAmplification).coerceIn(0.20f, 1.35f)
-            g = (1f + (g - 1f) * coolAmplification).coerceIn(0.20f, 1.35f)
-            b = (1f + (b - 1f) * coolAmplification).coerceIn(0.20f, 1.35f)
-        }
+        val r = rawR / d65R
+        val g = rawG / d65G
+        val b = rawB / d65B
 
         val maxChannel = max(r, max(g, b)).coerceAtLeast(0.0001f)
         return Triple(r / maxChannel, g / maxChannel, b / maxChannel)

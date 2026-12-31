@@ -9,8 +9,6 @@ import com.dinesh.foldcolorlab.color.ColorMatrix4x4
 import com.dinesh.foldcolorlab.color.PayloadMode
 import com.dinesh.foldcolorlab.color.SurfaceFlingerPayload
 import com.topjohnwu.superuser.ipc.RootService
-import java.io.BufferedReader
-import java.io.InputStreamReader
 
 /**
  * Runs inside the libsu root daemon process so SurfaceFlinger Binder transaction 1015
@@ -71,19 +69,6 @@ class SurfaceFlingerRootService : RootService() {
             } finally {
                 reply.recycle()
                 data.recycle()
-            }
-        }
-
-        override fun executeRootShell(command: String): String {
-            return try {
-                val proc = ProcessBuilder("sh", "-c", command)
-                    .redirectErrorStream(true)
-                    .start()
-                val output = BufferedReader(InputStreamReader(proc.inputStream)).use { it.readText() }
-                proc.waitFor()
-                output.trim()
-            } catch (t: Throwable) {
-                "ERR: ${t.message}"
             }
         }
 

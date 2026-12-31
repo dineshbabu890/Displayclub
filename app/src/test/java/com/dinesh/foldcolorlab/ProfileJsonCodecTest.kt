@@ -30,9 +30,10 @@ class ProfileJsonCodecTest {
         }
         val names = list.map { it.name }.toSet()
         assertTrue(names.contains("Pure Reference"))
-        assertTrue(names.contains("RealVivid"))
-        assertTrue(names.contains("Soft Neutral"))
-        assertTrue(names.contains("Natural Vivid"))
+        assertTrue(names.contains("Reference Natural v2"))
+        assertTrue(names.contains("RealVivid v2"))
+        assertTrue(names.contains("Soft Neutral v2"))
+        assertTrue(names.contains("Natural Vivid v2"))
     }
 
     @Test

@@ -80,16 +80,19 @@ fun MatrixLabScreen(
             HairlineCard {
                 SectionHeader("SurfaceFlinger 1015 Payload Format")
                 Text(
-                    text = "AOSP expects mat4 (16 floats, col-major). Some Android 12–14 builds report mat3x4 (12 floats). Run the 2-second Self-Test to confirm SM-F971B One UI 9 behavior.",
+                    text = "Verified default: mat4 (16 floats, col-major). Stock Android reads 16 floats — the legacy 12-float compat option is locked unless Expert Override is enabled.",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(bottom = 10.dp)
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     PayloadMode.entries.forEach { mode ->
+                        val isLegacy = mode == PayloadMode.MAT3X4_12_COL_MAJOR
+                        val locked = isLegacy && !state.prefs.expertOverride
                         HairlineChip(
-                            text = mode.label,
+                            text = if (locked) "${mode.label} (Expert Override required)" else mode.label,
                             selected = state.prefs.payloadMode == mode,
-                            onClick = { onSetPayloadMode(mode) },
+                            onClick = { if (!locked) onSetPayloadMode(mode) },
+                            accent = if (isLegacy) AmoledColors.Caution else AmoledColors.Accent,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

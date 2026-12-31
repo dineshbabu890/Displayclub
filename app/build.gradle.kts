@@ -12,8 +12,8 @@ android {
         applicationId = "com.dinesh.foldcolorlab"
         minSdk = 34
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.2.1"
+        versionCode = 6
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
