@@ -136,10 +136,11 @@ class ColorMatrixEngineTest {
             com.dinesh.foldcolorlab.data.StarterPresets.ID_V2_REFERENCE_NATURAL,
             com.dinesh.foldcolorlab.data.StarterPresets.ID_REAL_VIVID,
             com.dinesh.foldcolorlab.data.StarterPresets.ID_NATURAL_VIVID,
+            com.dinesh.foldcolorlab.data.StarterPresets.ID_APPLE_NATURAL_PREMIUM,
             com.dinesh.foldcolorlab.data.StarterPresets.ID_PHOTO_PRO
         )
         val presets = com.dinesh.foldcolorlab.data.StarterPresets.createAll().filter { it.id in exactNeutralIds }
-        assertEquals(5, presets.size)
+        assertEquals(6, presets.size)
         for (preset in presets) {
             val mat = ColorMatrixEngine.compose(preset.params)
             val (br, bg, bb) = mat.transformRgb(0f, 0f, 0f)

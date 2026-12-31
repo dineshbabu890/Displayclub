@@ -20,6 +20,7 @@ object StarterPresets {
     const val ID_ULTRA_REALISTIC = "preset-ultra-realistic"
     const val ID_V2_REFERENCE_NATURAL = "preset-v2-reference-natural"
     const val ID_REAL_VIVID = "preset-real-vivid"
+    const val ID_APPLE_NATURAL_PREMIUM = "preset-apple-natural-premium"
     const val ID_APPLE_REFERENCE = "preset-apple-reference"
     const val ID_NATURAL_VIVID = "preset-natural-whites-controlled-vivid"
     const val ID_WARM_CINEMA = "preset-warm-neutral-cinema"
@@ -107,6 +108,26 @@ object StarterPresets {
                 greenGain = 1.00f,
                 blueGain = 1.00f,
                 saturation = 1.03f,
+                luminanceMode = LuminanceMode.REC_709,
+                contrast = 1.00f,
+                lockBlackFloor = true
+            )
+        ),
+        ColorProfile(
+            id = ID_APPLE_NATURAL_PREMIUM,
+            name = "Apple Natural Premium",
+            description = "Apple-inspired restrained everyday look: neutral 6500 K, RGB 1.00, Rec. 709, gentle 1.02× saturation, scale 1.00, Vividness 0. Appearance preset, not an Apple calibration or P3 transform.",
+            category = "Everyday",
+            target = PanelTarget.BOTH,
+            isFavorite = true,
+            isPreset = true,
+            recommendedVividness = 0,
+            params = ColorCalibrationParams(
+                colorTemperatureK = 6500f,
+                redGain = 1.00f,
+                greenGain = 1.00f,
+                blueGain = 1.00f,
+                saturation = 1.02f,
                 luminanceMode = LuminanceMode.REC_709,
                 contrast = 1.00f,
                 lockBlackFloor = true
