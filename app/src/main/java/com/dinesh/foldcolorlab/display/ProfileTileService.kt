@@ -61,19 +61,25 @@ class ProfileTileService : TileService() {
                 innerProfileId = if (prefs.linkedPanels) next.id else prefs.innerProfileId
             )
 
+            val recMode = next.recommendedScreenMode
             val recVivid = next.recommendedVividness
-            if (recVivid != null && effectivePrefs.autoApplyVividness) {
+            if ((recMode != null || recVivid != null) && effectivePrefs.autoApplyVividness) {
                 if (effectivePrefs.samsungBaseline == null) {
                     val baseline = app.samsungBackend.captureBaseline()
                     if (baseline.hasReadableValues) {
                         effectivePrefs = effectivePrefs.copy(samsungBaseline = baseline)
                     }
                 }
-                val settings = app.samsungBackend.readCurrent()
-                app.samsungBackend.setVividness(
-                    recVivid,
-                    effectivePrefs.samsungBaseline?.vividnessKeyUsed ?: settings.vividnessKeyUsed
-                )
+                if (recMode != null) {
+                    app.samsungBackend.setScreenMode(recMode)
+                }
+                if (recVivid != null) {
+                    val settings = app.samsungBackend.readCurrent()
+                    app.samsungBackend.setVividness(
+                        recVivid,
+                        effectivePrefs.samsungBaseline?.vividnessKeyUsed ?: settings.vividnessKeyUsed
+                    )
+                }
             }
 
             app.repository.savePreferences(effectivePrefs)

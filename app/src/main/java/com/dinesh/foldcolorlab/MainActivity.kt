@@ -222,6 +222,7 @@ class MainActivity : ComponentActivity() {
                                                     onRefreshSamsung = viewModel::refreshSamsungSettings,
                                                     onSetScreenMode = viewModel::setSamsungScreenMode,
                                                     onSetVividness = viewModel::setSamsungVividness,
+                                                    onApplyNaturalStep = viewModel::applyNaturalStep,
                                                     onSetWhiteBalance = viewModel::setSamsungWhiteBalance,
                                                     onToggleCmdColorDisplay = { en ->
                                                         viewModel.updatePrefs { it.copy(cmdColorDisplayEnabled = en) }

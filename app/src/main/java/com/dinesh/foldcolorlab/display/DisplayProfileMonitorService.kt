@@ -167,7 +167,9 @@ class DisplayProfileMonitorService : Service() {
 
                 if (generation != applyGeneration) return@withLock "Superseded by a newer panel event"
 
-                if (matrixApplied && profileAccepted && profile.recommendedVividness != null && prefs.autoApplyVividness) {
+                val recMode = profile.recommendedScreenMode
+                val recVivid = profile.recommendedVividness
+                if (matrixApplied && profileAccepted && (recMode != null || recVivid != null) && prefs.autoApplyVividness) {
                     var effectivePrefs = prefs
                     if (effectivePrefs.samsungBaseline == null) {
                         val baseline = app.samsungBackend.captureBaseline()
@@ -176,10 +178,13 @@ class DisplayProfileMonitorService : Service() {
                             app.repository.savePreferences(effectivePrefs)
                         }
                     }
-                    if (generation == applyGeneration) {
+                    if (generation == applyGeneration && recMode != null) {
+                        app.samsungBackend.setScreenMode(recMode)
+                    }
+                    if (generation == applyGeneration && recVivid != null) {
                         val settings = app.samsungBackend.readCurrent()
                         app.samsungBackend.setVividness(
-                            profile.recommendedVividness,
+                            recVivid,
                             effectivePrefs.samsungBaseline?.vividnessKeyUsed ?: settings.vividnessKeyUsed
                         )
                     }

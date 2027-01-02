@@ -173,4 +173,43 @@ class ColorMatrixEngineTest {
         assertEquals(0.5f, unlocked.transformRgb(0.5f, 0.5f, 0.5f).first, 1e-6f)
     }
 
+    @Test
+    fun naturalStepPresetsAreSafeNeutralAndTargetNaturalMode() {
+        val stepIds = listOf(
+            com.dinesh.foldcolorlab.data.StarterPresets.ID_NATURAL_STEP_0,
+            com.dinesh.foldcolorlab.data.StarterPresets.ID_NATURAL_STEP_1,
+            com.dinesh.foldcolorlab.data.StarterPresets.ID_NATURAL_STEP_2
+        )
+        val presets = com.dinesh.foldcolorlab.data.StarterPresets.createAll().filter { it.id in stepIds }
+        assertEquals(3, presets.size)
+
+        for (preset in presets) {
+            assertEquals("${preset.name} must target Natural mode (3)", 3, preset.recommendedScreenMode)
+            assertEquals("${preset.name} must set Vividness 0", 0, preset.recommendedVividness)
+            assertEquals("${preset.name} must use Rec.709", LuminanceMode.REC_709, preset.params.luminanceMode)
+            assertTrue("${preset.name} must lock black floor", preset.params.lockBlackFloor)
+
+            val mat = ColorMatrixEngine.compose(preset.params)
+            val (br, bg, bb) = mat.transformRgb(0f, 0f, 0f)
+            assertEquals("${preset.name} black R", 0f, br, 1e-6f)
+            assertEquals("${preset.name} black G", 0f, bg, 1e-6f)
+            assertEquals("${preset.name} black B", 0f, bb, 1e-6f)
+
+            val (wr, wg, wb) = mat.transformRgb(1f, 1f, 1f)
+            assertEquals("${preset.name} white R", 1f, wr, 1e-4f)
+            assertEquals("${preset.name} white G", 1f, wg, 1e-4f)
+            assertEquals("${preset.name} white B", 1f, wb, 1e-4f)
+
+            val validation = com.dinesh.foldcolorlab.color.AntiBlackoutGuard.evaluate(
+                matrix = mat,
+                params = preset.params,
+                expertOverride = false
+            )
+            assertTrue(
+                "${preset.name} must be Safe without confirmation, got $validation",
+                validation is com.dinesh.foldcolorlab.color.AntiBlackoutGuard.ValidationResult.Safe
+            )
+        }
+    }
+
 }

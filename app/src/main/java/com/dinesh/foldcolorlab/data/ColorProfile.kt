@@ -21,6 +21,7 @@ data class ColorProfile(
     val target: PanelTarget = PanelTarget.BOTH,
     val isFavorite: Boolean = false,
     val isPreset: Boolean = false,
+    val recommendedScreenMode: Int? = null,
     val recommendedVividness: Int? = null,
     val params: ColorCalibrationParams = ColorCalibrationParams(),
     val updatedAtEpochMs: Long = System.currentTimeMillis()

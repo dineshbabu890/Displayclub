@@ -19,6 +19,9 @@ object StarterPresets {
     const val ID_STOCK_BYPASS = "preset-stock-bypass"
     const val ID_ULTRA_REALISTIC = "preset-ultra-realistic"
     const val ID_V2_REFERENCE_NATURAL = "preset-v2-reference-natural"
+    const val ID_NATURAL_STEP_0 = "preset-natural-step-0"
+    const val ID_NATURAL_STEP_1 = "preset-natural-step-1"
+    const val ID_NATURAL_STEP_2 = "preset-natural-step-2"
     const val ID_REAL_VIVID = "preset-real-vivid"
     const val ID_APPLE_NATURAL_PREMIUM = "preset-apple-natural-premium"
     const val ID_APPLE_REFERENCE = "preset-apple-reference"
@@ -68,6 +71,69 @@ object StarterPresets {
                 greenGain = 1.00f,
                 blueGain = 1.00f,
                 saturation = 0.88f,
+                luminanceMode = LuminanceMode.REC_709,
+                contrast = 1.00f,
+                lockBlackFloor = true
+            )
+        ),
+        ColorProfile(
+            id = ID_NATURAL_STEP_0,
+            name = "Natural Step 0 (Pure)",
+            description = "Switches Samsung to Natural mode (sRGB, ~6446–6517 K) with exact identity matrix (1.00×) and #000000 locked.",
+            category = "Natural",
+            target = PanelTarget.BOTH,
+            isFavorite = true,
+            isPreset = true,
+            recommendedScreenMode = 3,
+            recommendedVividness = 0,
+            params = ColorCalibrationParams(
+                colorTemperatureK = 6500f,
+                redGain = 1.00f,
+                greenGain = 1.00f,
+                blueGain = 1.00f,
+                saturation = 1.00f,
+                luminanceMode = LuminanceMode.REC_709,
+                contrast = 1.00f,
+                lockBlackFloor = true
+            )
+        ),
+        ColorProfile(
+            id = ID_NATURAL_STEP_1,
+            name = "Natural Step 1 (Balanced+)",
+            description = "Samsung Natural mode + gentle +2.5% Rec. 709 richness (1.025×, RGB 1.00, #000000 locked). Keeps sRGB restraint with a subtle lift.",
+            category = "Natural",
+            target = PanelTarget.BOTH,
+            isFavorite = true,
+            isPreset = true,
+            recommendedScreenMode = 3,
+            recommendedVividness = 0,
+            params = ColorCalibrationParams(
+                colorTemperatureK = 6500f,
+                redGain = 1.00f,
+                greenGain = 1.00f,
+                blueGain = 1.00f,
+                saturation = 1.025f,
+                luminanceMode = LuminanceMode.REC_709,
+                contrast = 1.00f,
+                lockBlackFloor = true
+            )
+        ),
+        ColorProfile(
+            id = ID_NATURAL_STEP_2,
+            name = "Natural Step 2 (Lively)",
+            description = "Samsung Natural mode + +5% Rec. 709 punch (1.05×, RGB 1.00, #000000 locked). Livelier than stock Natural without Vivid's wide gamut.",
+            category = "Natural",
+            target = PanelTarget.BOTH,
+            isFavorite = true,
+            isPreset = true,
+            recommendedScreenMode = 3,
+            recommendedVividness = 0,
+            params = ColorCalibrationParams(
+                colorTemperatureK = 6500f,
+                redGain = 1.00f,
+                greenGain = 1.00f,
+                blueGain = 1.00f,
+                saturation = 1.05f,
                 luminanceMode = LuminanceMode.REC_709,
                 contrast = 1.00f,
                 lockBlackFloor = true

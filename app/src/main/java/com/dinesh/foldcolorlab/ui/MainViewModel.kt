@@ -336,13 +336,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun applyRecommendedVividness(profile: ColorProfile, prefs: AppPreferences = _uiState.value.prefs) {
-        val value = profile.recommendedVividness ?: return
+        val recMode = profile.recommendedScreenMode
+        val recVivid = profile.recommendedVividness
+        if (recMode == null && recVivid == null) return
         if (!prefs.autoApplyVividness) return
         captureSamsungBaselineIfNeeded()
-        val key = _uiState.value.prefs.samsungBaseline?.vividnessKeyUsed
-            ?: _uiState.value.samsungSettings.vividnessKeyUsed
-        app.samsungBackend.setVividness(value, key)
+        if (recMode != null) {
+            app.samsungBackend.setScreenMode(recMode)
+        }
+        if (recVivid != null) {
+            val key = _uiState.value.prefs.samsungBaseline?.vividnessKeyUsed
+                ?: _uiState.value.samsungSettings.vividnessKeyUsed
+            app.samsungBackend.setVividness(recVivid, key)
+        }
         refreshSamsungSettings()
+    }
+
+    /** Switches Samsung to Natural mode (3) and applies the matching Natural Step preset (0/1/2). */
+    fun applyNaturalStep(step: Int) {
+        val targetId = when (step.coerceIn(0, 2)) {
+            0 -> StarterPresets.ID_NATURAL_STEP_0
+            1 -> StarterPresets.ID_NATURAL_STEP_1
+            else -> StarterPresets.ID_NATURAL_STEP_2
+        }
+        val profile = _uiState.value.profiles.firstOrNull { it.id == targetId }
+            ?: StarterPresets.createAll().first { it.id == targetId }
+        selectProfile(profile, null)
     }
 
     fun updateParams(transform: (ColorCalibrationParams) -> ColorCalibrationParams) {

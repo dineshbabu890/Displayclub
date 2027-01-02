@@ -53,6 +53,7 @@ fun ProbeScreen(
     onRefreshSamsung: () -> Unit,
     onSetScreenMode: (Int) -> Unit,
     onSetVividness: (Int) -> Unit,
+    onApplyNaturalStep: (Int) -> Unit,
     onSetWhiteBalance: (Int, Int, Int) -> Unit,
     onToggleCmdColorDisplay: (Boolean) -> Unit,
     onApplyCmdSaturation: (Int) -> Unit,
@@ -109,6 +110,25 @@ fun ProbeScreen(
                             text = "Step $level",
                             selected = ss.vividnessIntensity == level,
                             onClick = { onSetVividness(level) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Natural Intensity (switches to Natural mode + matrix sat)",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val naturalSatSteps = listOf(0 to 1.00f, 1 to 1.025f, 2 to 1.05f)
+                    naturalSatSteps.forEach { (step, targetSat) ->
+                        val isActive = ss.screenMode == 3 &&
+                            kotlin.math.abs(state.currentParams.saturation - targetSat) < 0.005f
+                        HairlineChip(
+                            text = "Step $step",
+                            selected = isActive,
+                            onClick = { onApplyNaturalStep(step) },
                             modifier = Modifier.weight(1f)
                         )
                     }
