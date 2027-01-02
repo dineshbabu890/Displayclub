@@ -5,7 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -78,6 +80,15 @@ fun ProfilesScreen(
     val context = LocalContext.current
     var renameTarget by remember { mutableStateOf<ColorProfile?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf("All") }
+
+    val categories = remember(state.profiles) {
+        listOf("All") + state.profiles.map { it.category }.distinct()
+    }
+    val filteredProfiles = remember(state.profiles, selectedCategory) {
+        if (selectedCategory == "All") state.profiles
+        else state.profiles.filter { it.category.equals(selectedCategory, ignoreCase = true) }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -193,7 +204,24 @@ fun ProfilesScreen(
             }
         }
 
-        items(state.profiles, key = { it.id }) { profile ->
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                categories.forEach { cat ->
+                    HairlineChip(
+                        text = cat,
+                        selected = selectedCategory == cat,
+                        onClick = { selectedCategory = cat }
+                    )
+                }
+            }
+        }
+
+        items(filteredProfiles, key = { it.id }) { profile ->
             val isCoverBound = state.prefs.coverProfileId == profile.id
             val isInnerBound = state.prefs.innerProfileId == profile.id
             val isActive = isCoverBound || isInnerBound

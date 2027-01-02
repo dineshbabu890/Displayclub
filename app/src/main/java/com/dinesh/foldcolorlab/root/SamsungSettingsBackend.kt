@@ -115,9 +115,10 @@ class SamsungSettingsBackend(private val rootController: RootController) {
         return okCustom && okR && okG && okB
     }
 
-    /** Optional cmd color_display saturation helper (off by default — conflicts with 1015 watchdog). */
+    /** Optional cmd color_display saturation helper (off by default — conflicts with 1015 watchdog).
+     * AOSP ColorDisplayShellCommand documents a 0-100 range. */
     suspend fun setCmdColorDisplaySaturation(percent: Int): Boolean {
-        val clamped = percent.coerceIn(0, 200)
+        val clamped = percent.coerceIn(0, 100)
         return rootController.runRootCommand("cmd color_display set-saturation $clamped").isSuccess
     }
 

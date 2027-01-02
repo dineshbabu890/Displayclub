@@ -62,7 +62,8 @@ data class AppPreferences(
     val expertOverride: Boolean = false,
     val cmdColorDisplayEnabled: Boolean = false,
     val presetsRevision: Int = 1,
-    val samsungBaseline: SamsungSettingsSnapshot? = null
+    val samsungBaseline: SamsungSettingsSnapshot? = null,
+    val onboardingCompleted: Boolean = false
 )
 
 @Serializable

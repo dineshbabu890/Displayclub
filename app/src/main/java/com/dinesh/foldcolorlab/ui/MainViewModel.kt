@@ -799,6 +799,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun getFormattedProbeReport(): String = app.hardwareProbe.formatForExport(_uiState.value.probeSections)
 
+    fun getPassportItems() = com.dinesh.foldcolorlab.root.HardwarePassport.buildItems(
+        context = app,
+        panel = _uiState.value.activePanel,
+        rootState = _uiState.value.rootState,
+        samsung = _uiState.value.samsungSettings,
+        params = _uiState.value.currentParams,
+        cmdColorDisplayEnabled = _uiState.value.prefs.cmdColorDisplayEnabled,
+        drmNodesSummary = _uiState.value.probeSections
+            .firstOrNull { it.title.startsWith("DRM") }?.content?.lines()?.firstOrNull()
+            ?: "Run System Probe to discover"
+    )
+
+    fun getPipelineLayers() = com.dinesh.foldcolorlab.root.HardwarePassport.buildPipelineLayers(
+        panel = _uiState.value.activePanel,
+        rootState = _uiState.value.rootState,
+        samsung = _uiState.value.samsungSettings,
+        params = _uiState.value.currentParams,
+        cmdColorDisplayEnabled = _uiState.value.prefs.cmdColorDisplayEnabled
+    )
+
+    fun getConflicts() = com.dinesh.foldcolorlab.root.HardwarePassport.detectConflicts(
+        samsung = _uiState.value.samsungSettings,
+        params = _uiState.value.currentParams,
+        cmdColorDisplayEnabled = _uiState.value.prefs.cmdColorDisplayEnabled
+    )
+
+    fun completeOnboarding() {
+        updatePrefs { it.copy(onboardingCompleted = true) }
+    }
+
+    fun reopenOnboarding() {
+        updatePrefs { it.copy(onboardingCompleted = false) }
+    }
+
     fun getCurrentServiceCallCommand(includeSu: Boolean = true): String {
         val state = _uiState.value
         // Never offer a copyable apply command while a matrix is awaiting confirmation

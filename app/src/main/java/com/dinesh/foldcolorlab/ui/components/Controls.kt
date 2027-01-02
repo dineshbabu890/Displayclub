@@ -51,15 +51,16 @@ import java.util.Locale
 fun HairlineCard(
     modifier: Modifier = Modifier,
     borderColor: Color = AmoledColors.Hairline,
+    backgroundColor: Color = AmoledColors.CardBg,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(AmoledColors.CardBg)
-            .border(0.75.dp, borderColor, RoundedCornerShape(12.dp))
-            .padding(14.dp),
+            .clip(RoundedCornerShape(22.dp))
+            .background(backgroundColor)
+            .border(0.75.dp, borderColor, RoundedCornerShape(22.dp))
+            .padding(16.dp),
         content = content
     )
 }
@@ -72,14 +73,14 @@ fun SectionHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp),
+            .padding(bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = title.uppercase(Locale.US),
             style = MaterialTheme.typography.labelSmall.copy(
-                letterSpacing = 1.1.sp,
+                letterSpacing = 0.9.sp,
                 color = AmoledColors.TextSecondary,
                 fontWeight = FontWeight.SemiBold
             )
@@ -242,16 +243,16 @@ fun HairlineChip(
     accent: Color = AmoledColors.Accent,
     modifier: Modifier = Modifier
 ) {
-    val border = if (selected) accent else AmoledColors.Hairline
-    val bg = if (selected) accent.copy(alpha = 0.14f) else AmoledColors.Black
-    val txt = if (selected) accent else AmoledColors.TextSecondary
+    val border = if (selected) accent.copy(alpha = 0.7f) else AmoledColors.Hairline
+    val bg = if (selected) accent.copy(alpha = 0.14f) else AmoledColors.SecondarySurface
+    val txt = if (selected) accent else AmoledColors.TextPrimary
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(bg)
-            .border(0.75.dp, border, RoundedCornerShape(8.dp))
+            .border(0.75.dp, border, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(

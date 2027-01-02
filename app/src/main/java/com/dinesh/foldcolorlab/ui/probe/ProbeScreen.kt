@@ -163,9 +163,10 @@ fun ProbeScreen(
                 if (state.prefs.cmdColorDisplayEnabled) {
                     Spacer(Modifier.height(8.dp))
                     PrecisionSlider(
-                        label = "cmd saturation (%)",
+                        label = "cmd saturation (AOSP 0–100%)",
+                        helperText = "Verify exact firmware behavior via `cmd color_display help` below",
                         value = cmdSat,
-                        valueRange = 0f..200f,
+                        valueRange = 0f..100f,
                         formattedValue = "${cmdSat.toInt()}%",
                         defaultValue = 100f,
                         accentColor = AmoledColors.Caution,

@@ -52,6 +52,20 @@ class HardwareProbe(private val rootController: RootController) {
             content = displays.out.ifBlank { displays.err.ifBlank { "(empty)" } }
         )
 
+        val cmdHelp = rootController.runRootCommand("cmd color_display help 2>&1 | head -n 30 || true")
+        sections += ProbeSection(
+            title = "cmd color_display capabilities (read-only)",
+            content = cmdHelp.out.ifBlank { cmdHelp.err.ifBlank { "(unavailable)" } }
+        )
+
+        val drmNodes = rootController.runRootCommand(
+            "ls -la /dev/dri/ /sys/class/drm/ 2>/dev/null | head -n 30 || echo '(not accessible)'"
+        )
+        sections += ProbeSection(
+            title = "DRM / KMS Nodes (read-only discovery, never written)",
+            content = drmNodes.out.ifBlank { "(not accessible)" }
+        )
+
         return sections
     }
 
