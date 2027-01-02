@@ -56,6 +56,7 @@ data class FoldColorLabUiState(
     val statusToast: String? = null,
     val revertDialog: RevertDialogState? = null,
     val samsungSettings: SamsungDisplaySettings = SamsungDisplaySettings(),
+    val panelDetails: Map<String, String> = emptyMap(),
     val probeSections: List<HardwareProbe.ProbeSection> = emptyList(),
     val probeLoading: Boolean = false
 )
@@ -722,7 +723,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshSamsungSettings() {
         viewModelScope.launch {
             val settings = app.samsungBackend.readCurrent()
-            _uiState.update { it.copy(samsungSettings = settings) }
+            val details = if (app.rootController.rootState.value == RootState.INACTIVE) {
+                emptyMap()
+            } else {
+                app.samsungBackend.readSafePanelDetails()
+            }
+            _uiState.update { it.copy(samsungSettings = settings, panelDetails = details) }
         }
     }
 
@@ -799,6 +805,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun getFormattedProbeReport(): String = app.hardwareProbe.formatForExport(_uiState.value.probeSections)
 
+    fun setPerAppSaturation(targetPackage: String, level: Int) {
+        val pkg = targetPackage.trim()
+        if (!com.dinesh.foldcolorlab.root.SamsungSettingsBackend.isValidPackageName(pkg)) {
+            toast("Invalid package name (e.g. com.google.android.youtube)")
+            return
+        }
+        val clamped = level.coerceIn(0, 100)
+        viewModelScope.launch {
+            val ok = app.samsungBackend.setLayerSaturation(pkg, clamped)
+            if (ok) {
+                val updatedMap = _uiState.value.prefs.perAppSaturation.toMutableMap().apply {
+                    if (clamped == 100) remove(pkg) else put(pkg, clamped)
+                }
+                updatePrefs { it.copy(perAppSaturation = updatedMap) }
+                toast(if (clamped == 100) "Reset $pkg to normal (100%)" else "Set $pkg saturation → $clamped%")
+            } else {
+                toast("Failed to apply per-app saturation (check root)")
+            }
+        }
+    }
+
+    fun removePerAppSaturation(targetPackage: String) {
+        setPerAppSaturation(targetPackage, 100)
+    }
+
+    fun resetAllPerAppSaturation() {
+        viewModelScope.launch {
+            val packages = _uiState.value.prefs.perAppSaturation.keys.toList()
+            for (pkg in packages) {
+                app.samsungBackend.setLayerSaturation(pkg, 100)
+            }
+            updatePrefs { it.copy(perAppSaturation = emptyMap()) }
+            toast("Reset ${packages.size} per-app saturation rule(s)")
+        }
+    }
+
     fun getPassportItems() = com.dinesh.foldcolorlab.root.HardwarePassport.buildItems(
         context = app,
         panel = _uiState.value.activePanel,
@@ -808,7 +850,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         cmdColorDisplayEnabled = _uiState.value.prefs.cmdColorDisplayEnabled,
         drmNodesSummary = _uiState.value.probeSections
             .firstOrNull { it.title.startsWith("DRM") }?.content?.lines()?.firstOrNull()
-            ?: "Run System Probe to discover"
+            ?: "card0-DSI-1 / card0-DSI-2",
+        panelDetails = _uiState.value.panelDetails,
+        perAppRuleCount = _uiState.value.prefs.perAppSaturation.size
     )
 
     fun getPipelineLayers() = com.dinesh.foldcolorlab.root.HardwarePassport.buildPipelineLayers(

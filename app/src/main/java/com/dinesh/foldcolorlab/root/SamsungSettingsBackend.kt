@@ -122,6 +122,51 @@ class SamsungSettingsBackend(private val rootController: RootController) {
         return rootController.runRootCommand("cmd color_display set-saturation $clamped").isSuccess
     }
 
+    /**
+     * Verified on SM-F971B via `cmd color_display help`:
+     *   set-layer-saturation LEVEL CALLER_PACKAGE TARGET_PACKAGE (0-100 inclusive)
+     * Level 100 resets saturation back to normal for that app.
+     */
+    suspend fun setLayerSaturation(
+        targetPackage: String,
+        level: Int,
+        callerPackage: String = "com.dinesh.foldcolorlab"
+    ): Boolean {
+        if (!isValidPackageName(targetPackage) || !isValidPackageName(callerPackage)) return false
+        val clamped = level.coerceIn(0, 100)
+        return rootController.runRootCommand(
+            "cmd color_display set-layer-saturation $clamped $callerPackage $targetPackage"
+        ).isSuccess
+    }
+
+    /** Strictly read-only inspection of safe Samsung panel identification nodes.
+     * Never reads or writes factory flash/DDIC calibration nodes (write_mtp, gamma_flash, set_elvss). */
+    suspend fun readSafePanelDetails(): Map<String, String> {
+        val safeNodes = listOf("panel_name", "lcd_type", "vrr", "irc_mode", "screen_mode")
+        val out = linkedMapOf<String, String>()
+        for (node in safeNodes) {
+            val res = rootController.runRootCommand("cat /sys/class/lcd/panel/$node 2>/dev/null")
+            if (res.isSuccess && res.out.isNotBlank()) {
+                out[node] = res.out.trim()
+            }
+        }
+        return out
+    }
+
+    companion object {
+        private val PACKAGE_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$")
+
+        fun isValidPackageName(pkg: String): Boolean = PACKAGE_REGEX.matches(pkg.trim())
+
+        val SCREEN_MODES = listOf(
+            0 to "Cinema",
+            1 to "Photo",
+            2 to "Basic",
+            3 to "Natural",
+            4 to "Vivid"
+        )
+    }
+
     private suspend fun getIntSetting(namespace: String, key: String): Int? {
         val res = rootController.runRootCommand("settings get $namespace $key")
         if (!res.isSuccess) return null
@@ -132,15 +177,5 @@ class SamsungSettingsBackend(private val rootController: RootController) {
 
     private suspend fun putSetting(namespace: String, key: String, value: String): Boolean {
         return rootController.runRootCommand("settings put $namespace $key $value").isSuccess
-    }
-
-    companion object {
-        val SCREEN_MODES = listOf(
-            0 to "Cinema",
-            1 to "Photo",
-            2 to "Basic",
-            3 to "Natural",
-            4 to "Vivid"
-        )
     }
 }

@@ -206,6 +206,9 @@ class MainActivity : ComponentActivity() {
                                                     conflicts = viewModel.getConflicts(),
                                                     serviceCallCommand = viewModel.getCurrentServiceCallCommand(true),
                                                     onOpenPatterns = { showPatterns = true },
+                                                    onSetPerAppSaturation = viewModel::setPerAppSaturation,
+                                                    onRemovePerAppSaturation = viewModel::removePerAppSaturation,
+                                                    onResetAllPerAppSaturation = viewModel::resetAllPerAppSaturation,
                                                     onSetPayloadMode = viewModel::setPayloadMode,
                                                     onToggleShellFallback = { fb ->
                                                         viewModel.updatePrefs { it.copy(useShellFallback = fb) }

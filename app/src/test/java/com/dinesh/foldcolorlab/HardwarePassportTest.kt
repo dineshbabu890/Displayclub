@@ -60,4 +60,13 @@ class HardwarePassportTest {
         )
         assertTrue(conflicts.isEmpty())
     }
+
+    @Test
+    fun validatesPerAppPackageNamesStrictly() {
+        assertTrue(com.dinesh.foldcolorlab.root.SamsungSettingsBackend.isValidPackageName("com.google.android.youtube"))
+        assertTrue(com.dinesh.foldcolorlab.root.SamsungSettingsBackend.isValidPackageName("com.sec.android.gallery3d"))
+        assertTrue(!com.dinesh.foldcolorlab.root.SamsungSettingsBackend.isValidPackageName("com.foo; rm -rf /"))
+        assertTrue(!com.dinesh.foldcolorlab.root.SamsungSettingsBackend.isValidPackageName("invalid"))
+        assertTrue(!com.dinesh.foldcolorlab.root.SamsungSettingsBackend.isValidPackageName(""))
+    }
 }

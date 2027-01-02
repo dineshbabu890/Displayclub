@@ -63,7 +63,8 @@ data class AppPreferences(
     val cmdColorDisplayEnabled: Boolean = false,
     val presetsRevision: Int = 1,
     val samsungBaseline: SamsungSettingsSnapshot? = null,
-    val onboardingCompleted: Boolean = false
+    val onboardingCompleted: Boolean = false,
+    val perAppSaturation: Map<String, Int> = emptyMap()
 )
 
 @Serializable

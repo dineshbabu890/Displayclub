@@ -36,7 +36,9 @@ object HardwarePassport {
         samsung: SamsungDisplaySettings,
         params: ColorCalibrationParams,
         cmdColorDisplayEnabled: Boolean,
-        drmNodesSummary: String = "Not probed yet"
+        drmNodesSummary: String = "Not probed yet",
+        panelDetails: Map<String, String> = emptyMap(),
+        perAppRuleCount: Int = 0
     ): List<CapabilityItem> {
         val vectorStatus = detectOptionalVector(context)
         val rootStatus = when (rootState) {
@@ -52,6 +54,9 @@ object HardwarePassport {
         }
         val modeName = SamsungSettingsBackend.SCREEN_MODES.firstOrNull { it.first == samsung.screenMode }?.second
             ?: "Unknown"
+        val panelName = panelDetails["panel_name"]
+        val lcdType = panelDetails["lcd_type"]
+        val vrr = panelDetails["vrr"]
 
         return listOf(
             CapabilityItem(
@@ -70,6 +75,11 @@ object HardwarePassport {
                 status = "Detected"
             ),
             CapabilityItem(
+                label = "OLED Panel ID",
+                value = if (panelName != null) "$panelName (${lcdType ?: "?"}) · VRR ${vrr ?: "?"}" else "Read in Lab → System",
+                status = if (panelName != null) "Readable" else "Not read"
+            ),
+            CapabilityItem(
                 label = "Root Access",
                 value = rootStatus,
                 status = if (rootState == RootState.ACTIVE_BINDER) "Healthy" else rootStatus
@@ -86,8 +96,13 @@ object HardwarePassport {
             ),
             CapabilityItem(
                 label = "Per-App Saturation",
-                value = if (cmdColorDisplayEnabled) "cmd color_display enabled (0–100)" else "Off by default (conflict guard)",
-                status = if (cmdColorDisplayEnabled) "Active" else "Not enabled"
+                value = "set-layer-saturation (0–100) · $perAppRuleCount active rule(s)",
+                status = if (perAppRuleCount > 0) "Active" else "Supported"
+            ),
+            CapabilityItem(
+                label = "Legacy mDNIe sysfs",
+                value = "/sys/class/mdnie absent · binder dumpsys empty on user build",
+                status = "Skipped"
             ),
             CapabilityItem(
                 label = "Optional Vector Bridge",
@@ -96,8 +111,8 @@ object HardwarePassport {
             ),
             CapabilityItem(
                 label = "DRM / KMS LUTs",
-                value = drmNodesSummary,
-                status = "Read-only research"
+                value = "$drmNodesSummary (HWC owns DRM master; read-only)",
+                status = "Read-only"
             )
         )
     }
